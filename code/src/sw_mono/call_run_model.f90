@@ -293,7 +293,7 @@ CONTAINS
   end subroutine init_phys_desc
 
 
-  subroutine init_bc(mdl)
+  subroutine init_bc(mdl, nb_dt_in)
     !>> init_bc solver
     !>call f90 routine bc_initialise
 
@@ -301,12 +301,13 @@ CONTAINS
 
    ! input/ output variables
    type(Model), intent(inout) :: mdl
+   integer(ip), dimension(:), intent(in) :: nb_dt_in
 
    !<======================================================================================================================!
    !<  Model Variables Initialization (Using m_user_data.f90 file provided in the /bin directory)
    !<======================================================================================================================!
 
-       call bc_initialise(mdl%my_bc, mdl%mesh)
+       call bc_initialise(mdl%my_bc, mdl%mesh, nb_dt_in)
 
   end subroutine init_bc
 
@@ -855,47 +856,57 @@ SUBROUTINE infiltration_initialise(my_infiltration, mesh)
  END SUBROUTINE phys_desc_finalise
 
 
- SUBROUTINE bc_initialise(my_bc, mesh)
+SUBROUTINE bc_initialise(my_bc, mesh, nb_dt_in)
+    implicit none
+    !  Global Variables
+    type(bcs), intent(inout) :: my_bc
+    type(msh), intent(inout) :: mesh
+    !  Local Variables
+    integer(ip) :: mesh_total_cells
+    integer(ip) :: i
+    integer(ip), dimension(:), intent(in) :: nb_dt_in
 
-     implicit none
-     !  Global Variables
-     type(bcs), intent(inout)  ::  my_bc
-     type(msh), intent(inout)  ::  mesh
-     !  Local Variables
-     integer(ip) :: mesh_total_cells
+    ! if (bc_rain .gt. 0) then
 
-     
-     inquire( file = 'rain.txt' , exist = file_exist(1) )
-      if ( file_exist(1) ) write(*,*) "WARNING: you are trying to allocate rain from rain.txt and from init_bc"
-  
-     mesh_total_cells = mesh%nc
-     call mpi_sum_i( mesh_total_cells )
+    !     inquire(file='rain.txt', exist=file_exist(1))
+    !     if (file_exist(1)) write(*,*) "WARNING: you are trying to allocate rain from rain.txt and from init_bc"
 
+    !     mesh_total_cells = mesh%nc
+    !     call mpi_sum_i(mesh_total_cells)
 
-     allocate(my_bc%rain(my_bc%nb_rn))
-     allocate(my_bc%rain_land(mesh_total_cells))
-     my_bc%rain_land(:) = 0._ip
+    !     allocate(my_bc%rain(my_bc%nb_rn))
+    !     allocate(my_bc%rain_land(mesh_total_cells))
+    !     my_bc%rain_land(:) = 0._ip
 
-     do i = 1, my_bc%nb_rn
+    !     do i = 1, my_bc%nb_rn
+    !         allocate(my_bc%rain(i)%t(my_bc%nb_rn_t))
+    !         allocate(my_bc%rain(i)%q(my_bc%nb_rn_t))
+    !     enddo
+    ! endif
 
-        allocate(my_bc%rain(i)%t(my_bc%nb_rn_t))
-        allocate(my_bc%rain(i)%q(my_bc%nb_rn_t))
+    if (my_bc%nb_in .gt. 0) then
 
-      enddo
+            if (size(nb_dt_in) /= my_bc%nb_in) then
+                write(*,*) "ERROR: nb_dt_in size (", size(nb_dt_in), &
+                            ") does not match nb_in (", my_bc%nb_in, ")"
+                stop 1
+            end if
 
-      if (my_bc%nb_in .gt. 0) then
-        allocate(my_bc%hyd(my_bc%nb_in))
-
-        do i = 1,my_bc%nb_in
-          allocate( my_bc%hyd( i )%t( 1 ) )
-          allocate( my_bc%hyd( i )%q( 1 ) )
-          my_bc%hyd(i)%t = 0._rp
-          my_bc%hyd(i)%q = 0._rp
-        enddo
+            allocate(my_bc%hyd(my_bc%nb_in))
+            do i = 1, my_bc%nb_in
+                my_bc%hyd(i)%nb_dt = nb_dt_in(i)
+                if (my_bc%hyd(i)%nb_dt .le. 0) then
+                    write(*,*) "ERROR: hydrograph ", i, " has invalid length nb_t(i) = ", my_bc%hyd(i)%nb_dt
+                    stop 1
+                end if
+                allocate(my_bc%hyd(i)%t(my_bc%hyd(i)%nb_dt))
+                allocate(my_bc%hyd(i)%q(my_bc%hyd(i)%nb_dt))
+                my_bc%hyd(i)%t = 0._rp
+                my_bc%hyd(i)%q = 0._rp
+            enddo
       endif
 
-
- END SUBROUTINE bc_initialise
+END SUBROUTINE bc_initialise
 
  SUBROUTINE bc_finalise(my_bc)
 
@@ -1440,15 +1451,31 @@ END SUBROUTINE write_hydrograph
         type(msh), intent(inout) :: mesh
         integer, intent(in) :: i, val
         mesh%edge(i)%type = val
-    !  write(*,*) "Type of edge", i, " set to ", val
+     write(*,*) "Type of edge", i, " set to ", val
  end subroutine
 
- subroutine set_edge_connection(mesh, i, id_connect)
+ subroutine set_edge_connection(mesh, id_outer_cell, id_2D_edge, id_inner_cell, id_1D_edge)
         type(msh), intent(inout) :: mesh
-        integer, intent(in) :: i, id_connect
-        mesh%edge(i)%cell1D2D = id_connect
-        mesh%edge(i)%boundary = .False.
-    !  write(*,*) "Connected edge", i, " to 1Dlike cell ", id_connect
+        integer, intent(in) :: id_outer_cell, id_2D_edge, id_inner_cell, id_1D_edge
+        mesh%edge(id_2D_edge)%cell1D2D = id_inner_cell
+        mesh%edge(id_2D_edge)%boundary = .False.
+        mesh%edge(id_1D_edge)%boundary = .False.
+        mesh%edge(id_2D_edge)%subdomain = .False.
+        mesh%edge(id_1D_edge)%subdomain = .False.
+
+        ! mesh%cell(id_inner_cell)%up(1) = id_outer_cell
+        ! mesh%cell(id_outer_cell)%up(1) = id_inner_cell
+        
+
+
+        ! NOT CLEAN BUT NEEDED FOR NOW, TODO = BUILD PROPER 1Dlike CONNECTIVITY WITH UPSTREAM/DOWNSTREAM cellS
+        ! write(*,*) "id_inner_cell",mesh%cell(id_inner_cell)%up, size(mesh%cell(id_inner_cell)%up)
+        if ( size(mesh%cell(id_inner_cell)%up) .gt. 0 ) mesh%cell(id_inner_cell)%up(1) = id_outer_cell
+        ! write(*,*) "id_outer_cell",mesh%cell(id_outer_cell)%up, size(mesh%cell(id_outer_cell)%up)
+        if (size(mesh%cell(id_outer_cell)%up) .gt. 0) mesh%cell(id_outer_cell)%up(1) = id_inner_cell
+
+     write(*,*) "Connected edge", id_2D_edge, " to 1Dlike cell ", id_inner_cell
+     write(*,*) "Ensured edge", id_1D_edge, "is not a boundary"
  end subroutine
 
   subroutine update_edge_length(mesh, i, len)

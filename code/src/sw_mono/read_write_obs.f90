@@ -116,7 +116,7 @@ SUBROUTINE calc_innovation( dof,mesh )
 
                     elseif (use_Zobs == 1) then
 
-                        if ( dof%h( cell ) > 0 ) then  !test on water presence determining if cell is used for calculating h_average
+                        if ( dof%h( cell ) .ge. 0 ) then  !test on water presence determining if cell is used for calculating h_average
 
                            h_mean  = h_mean  + ( dof%h( cell ) + bathy_cell( cell ) ) * mesh%cell(cell)%surf
                            s_total = s_total + mesh%cell(cell)%surf
@@ -142,8 +142,13 @@ SUBROUTINE calc_innovation( dof,mesh )
 
                 end if
 
+                
+
                 innovation ( iobs )%diff( searched_time )    = (h_mean - station( iobs )%h( searched_time ))
                 innovation ( iobs )%ind_t  =  innovation ( iobs )%ind_t + 1
+
+                if (h_mean == 0._rp) then
+                  innovation ( iobs )%diff( searched_time ) ! DO NOT COMPUTE INNOVATION WHERE THERE IS NO WATER
 
 ! write(*,*) proc, tc, innovation ( iobs )%diff( searched_time ), h_mean,station( iobs )%h( searched_time ) !NOADJ
             endif

@@ -445,7 +445,11 @@ SUBROUTINE Build_1Dlike_Connectivity(mesh)
    do i=1,mesh%nc
       nup(i)=0
       ndown(i)=0
-      mesh%cell(i)%type = 2 ! 1Dlike cell by default
+      if (mesh%cell(i)%nbed == 3) then
+         mesh%cell(i)%type = 1 ! 2D cell by default for triangular cells
+      else
+         mesh%cell(i)%type = 2
+      endif
    enddo
 
    do ie=1,mesh%ne
@@ -481,8 +485,8 @@ SUBROUTINE Build_1Dlike_Connectivity(mesh)
 
          if (mesh%cell(c1)%type == 2 .and. mesh%cell(c2)%type == 2) then
             mesh%edge(ie)%type = 2          ! 1Dlike - 1Dlike
-         elseif (mesh%cell(c1)%type /= mesh%cell(c2)%type) then
-            mesh%edge(ie)%type = 3          ! interface 1Dlike / 2D
+         !  elseif (mesh%cell(c1)%type /= mesh%cell(c2)%type) then
+         !    mesh%edge(ie)%type = 3          ! interface 1Dlike / 2D
          else
             mesh%edge(ie)%type = 1          ! 2D - 2D
          endif

@@ -272,6 +272,7 @@ MODULE m_model
    TYPE hydrograph
 
       integer(ip)  ::  group
+      integer(ip)  ::  nb_dt
       real(rp), dimension(:), allocatable  ::  t,q
 
    END TYPE
@@ -318,7 +319,7 @@ MODULE m_model
    !> Boundaries conditions structure
    TYPE bcs
 
-      integer(ip)  ::  nb , nb_in , nb_out , nb_rn, nb_rn_t, nb_gr4in
+      integer(ip)  ::  nb , nb_in , nb_out , nb_lat, nb_rn, nb_rn_t, nb_gr4in
 
       character(len=lchar), dimension(:,:), allocatable  ::  typ
 
