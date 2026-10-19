@@ -938,7 +938,7 @@ SUBROUTINE Read_Dass_Mesh( mesh )
          ie = mesh%cell(k)%edge(j)
 
          mesh%edgeb( mesh%edge(ie)%lim )%typlim  =  bc%typ( nb_grp_in + num_grp , 1 )
-
+! write(*,*) "OUTLET", ie, mesh%edge(ie)%lim,nb_grp_in + num_grp, bc%typ( nb_grp_in + num_grp , 1 )
          mesh%edgeb( mesh%edge(ie)%lim )%group  =  nb_grp_in + num_grp
 
          bathy_cell( mesh%nc + mesh%edge(ie)%lim )  =  ghost_cell_bathy
@@ -946,7 +946,7 @@ SUBROUTINE Read_Dass_Mesh( mesh )
       end do
 
    end if
-
+! stop
    !===================================================================================================================!
    !  Finishing Subroutine
    !===================================================================================================================!
@@ -1380,7 +1380,7 @@ SUBROUTINE read_bc_file(line_read)
       end if
 
       if ( temp(1:7)  ==  'zspresc' ) then
-
+         read(buffer,*, err=100, end=100) k , bc%typ(k,1:2)
          n_zspresc  =  n_zspresc + 1
          bc%grpf(k) = n_zspresc
 

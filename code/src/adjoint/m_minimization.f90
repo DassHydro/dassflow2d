@@ -88,7 +88,7 @@ CONTAINS
 !**********************************************************************************************************************!
 
 
-   SUBROUTINE minimize_cost( mesh , dof0 , dof )
+   SUBROUTINE minimize_cost( mesh , dof0 , dof , nsim)
 
       implicit none
 
@@ -116,7 +116,7 @@ CONTAINS
       integer(ip)  ::  imode(3)     ! Input mode
       integer(ip)  ::  omode        ! Output mode
       integer(ip)  ::  niter        ! Maximum number of minimization iterations
-      integer(ip)  ::  nsim         ! Maximum number of simulator calls
+      integer(ip), intent(in   )  ::  nsim         ! Maximum number of simulator calls
 !       integer(ip)  ::  iz(5)        ! Adress of working array for m1qn3
       integer(ip)  ::  ndz          ! Dimension of dz
       integer(ip)  ::  reverse      ! Specifies direct or reverse mode
@@ -186,9 +186,12 @@ CONTAINS
       allocate( dz( ndz ) ) ; dz(:) = 0._rp
       allocate( iz(  5  ) )
 
-      nsim  = 100 !This should be accessible via Python
+      !nsim  = 25 !This should be accessible via Python
+      ! write(*,*) "---------------------------------------------------------------------------------"
+      ! write(*,*) "WARNING : Maximum number of inverse model interations (including in-line iterations) is hardcoded to 25 in m_minimization!"
+      ! write(*,*) "---------------------------------------------------------------------------------"
       write(*,*) "---------------------------------------------------------------------------------"
-      write(*,*) "WARNING : Maximum number of inverse model interations (including in-line iterations) is hardcoded to 100 in m_minimization!"
+      write(*,*) "Max number of iteration is set to", nsim
       write(*,*) "---------------------------------------------------------------------------------"
 
       if ( restart_min == 0 ) then
@@ -334,6 +337,7 @@ CONTAINS
 ! write(*,*) proc, "cost", cost
 ! write(*,*) proc, "control_back", control_back
                norm_gradJ  =  sqrt( sum( control_back(:) * control_back(:) ) )
+               ! write(*,*) "Current control_back vector is ", control_back
                write(6,'("ite ",I3," , J =",ES13.6," , |grad J| =",ES13.6, " , time =",ES13.6)') &
                ite_min , cost , norm_gradJ , time(1)
 
@@ -554,7 +558,7 @@ CONTAINS
       task       = 'START'
       normalize_gradJ_and_J = .True. !Modif Leo
       
-      write(*,*) "Before call setulb1, control_ubound, control_lbound",control_ubound,control_lbound
+      ! write(*,*) "Before call setulb1, control_ubound, control_lbound",control_ubound,control_lbound
       
       call setulb ( n, &
                     m, &

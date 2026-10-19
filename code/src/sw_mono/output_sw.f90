@@ -213,8 +213,11 @@ SUBROUTINE write_result_file( dof , mesh , namefile )
 
    if ( w_gnuplot == 1 ) then
 
-      call v_gnuplot( dof , mesh , trim(filename)//'.dat' )
-
+      if      ( tc < zerom ) then
+         call v_gnuplot_init( dof , mesh , trim(filename)//'.dat' )
+      else
+         call v_gnuplot( dof , mesh , trim(filename)//'.dat' )
+      endif
     !  call v_gnuplot_with_ghostcells( dof , mesh , trim(filename)//'_with_ghostcells.dat' )
    end if
 
@@ -925,7 +928,7 @@ SUBROUTINE v_gnuplot( dof , mesh , filename )
          open(10,file=filename,status='replace',form='formatted')
 
          write(10,*) '# Gnuplot DataFile Version'
-         write(10,*) '# i x y bathy h zs Manning u v porosity yN'
+         write(10,*) '# i x y bathy h zs Manning u v Phi'
 
          close(10)
 
@@ -948,13 +951,9 @@ SUBROUTINE v_gnuplot( dof , mesh , filename )
             
 
             ! --- Début de la boucle "do i=1,mesh%nc" ---
-
-            ! Calcul des valeurs nécessaires juste avant l'écriture
-            H_k = dof%h(i) + bathy_cell(i)
             #ifdef USE_PORO
-            ! Calcul de yN (inspiré de calculate_wetted_area)
-            yN= Calculate_yn(H_k,SPorosity%a(i),SPorosity%gamma(SPorosity%land(i)),bathy_cell(i))
-            write(10,'(I8,11(" ",ES15.8))') swap_index(i)					, &
+
+            write(10,'(I8,9(" ",ES15.8))') swap_index(i)					, &
 								mesh%cell(i)%grav%x    , &
                                  mesh%cell(i)%grav%y    , &
                                  bathy_cell(i)          , &
@@ -963,10 +962,10 @@ SUBROUTINE v_gnuplot( dof , mesh , filename )
                                  manning( land(i) )     , &
                                  dof%u(i)               , &
                                  dof%v(i)               , &
-                                 SPorosity%phi(i)       , &
-                                 yN
+                                 SPorosity%phi(i)
+
             #else 
-            write(10,'(I8,11(" ",ES15.8))') swap_index(i)					, &
+            write(10,'(I8,8(" ",ES15.8))') swap_index(i)					, &
 								mesh%cell(i)%grav%x    , &
                                  mesh%cell(i)%grav%y    , &
                                  bathy_cell(i)          , &
@@ -986,27 +985,115 @@ SUBROUTINE v_gnuplot( dof , mesh , filename )
       call mpi_wait_all
 
    end do
-   CONTAINS ! Début de la section pour les fonctions locales
-
-    !*************************************************************************
-    ! FONCTION AIDE : Calcul de yN (locale à v_gnuplot)
-    !*************************************************************************
-    
-    FUNCTION Calculate_yn(H_k, a, gamma, c) RESULT(yN_val)
-        IMPLICIT NONE
-        REAL(rp), INTENT(IN) :: H_k, a, gamma, c
-        REAL(rp) :: yN_val
-        
-        IF ((H_k - c) < 0.0_rp .OR. a <= 0.0_rp) THEN
-            yN_val = 0.0_rp
-            RETURN
-        END IF
-
-        yN_val = ((H_k - c) / a)**(1.0_rp / gamma)
-    END FUNCTION Calculate_yn
 
 END SUBROUTINE v_gnuplot
 
+SUBROUTINE v_gnuplot_init( dof , mesh , filename )
+
+   USE m_common
+   USE m_mpi
+   USE m_model
+
+   implicit none
+
+   !===================================================================================================================!
+   !  Interface Variables
+   !===================================================================================================================!
+
+   TYPE(unk), intent(in)  ::  dof
+   TYPE(msh), intent(in)  ::  mesh
+
+   character(len=*), intent(in)  ::  filename
+
+   !===================================================================================================================!
+   !  Local Variables
+   !===================================================================================================================!
+
+   integer(ip)  ::  rec_index, mesh_total_size
+
+   real(rp)  ::  h , u , v , c , hx , hy , dtx , dty , dmin
+   ! Déclaration des nouvelles variables locales 
+   real(rp) ::  yN, H_k
+   !===================================================================================================================!
+   !  Begin Subroutine
+   !===================================================================================================================!
+
+   mesh_total_size = mesh%nc
+
+   call mpi_sum_i( mesh_total_size )
+
+   !===================================================================================================================!
+   !  Opening/Creating Result File and Writing Header
+   !===================================================================================================================!
+
+   if ( proc == 0 ) then
+
+      if ( all( is_file_open(:) /= filename ) ) then
+
+         open(10,file=filename,status='replace',form='formatted')
+
+         write(10,*) '# Gnuplot DataFile Version'
+         write(10,*) '# i x y bathy h zs Manning u v gamma Hbanks Phi'
+
+         close(10)
+
+         file_open_counter = file_open_counter + 1
+
+         is_file_open( file_open_counter ) = filename
+
+      end if
+
+   end if
+
+
+   do k = 0,np-1
+
+      if ( proc == k ) then
+
+         open(10,file=filename,status='old',position='append',form='formatted')
+
+         do i=1,mesh%nc
+            
+
+            ! --- Début de la boucle "do i=1,mesh%nc" ---
+            #ifdef USE_PORO
+
+            write(10,'(I8,11(" ",ES15.8))') swap_index(i)					, &
+								mesh%cell(i)%grav%x    , &
+                                 mesh%cell(i)%grav%y    , &
+                                 bathy_cell(i)          , &
+                                 dof%h(i)               , &
+                                 bathy_cell(i)+dof%h(i) , &
+                                 manning( land(i) )     , &
+                                 dof%u(i)               , &
+                                 dof%v(i)               , &
+                                 SPorosity%phi(i)       , &
+                                 SPorosity%gamma(SPorosity%land(i)), &
+                                 SPorosity%hbanks(SPorosity%land(i))    
+
+            #else 
+            write(10,'(I8,8(" ",ES15.8))') swap_index(i)					, &
+								mesh%cell(i)%grav%x    , &
+                                 mesh%cell(i)%grav%y    , &
+                                 bathy_cell(i)          , &
+                                 dof%h(i)               , &
+                                 bathy_cell(i)+dof%h(i) , &
+                                 manning( land(i) )     , &
+                                 dof%u(i)               , &
+                                 dof%v(i)              
+            #endif
+         end do
+
+
+         close(10)
+
+      end if
+
+      call mpi_wait_all
+
+   end do
+
+END SUBROUTINE v_gnuplot_init
 
 
 !**********************************************************************************************************************!
@@ -1832,25 +1919,25 @@ SUBROUTINE v_vtk_bin( dof , mesh , filename )
    !   Writing VTK file bathy cell data
    !===================================================================================================================!
 
-   do k = 0,np-1
+   ! do k = 0,np-1
 
-      if ( proc == k ) then
+   !    if ( proc == k ) then
 
-         open(10,file=filename,status='old',form= 'unformatted',access='stream',position='append',convert='big_endian')
+   !       open(10,file=filename,status='old',form= 'unformatted',access='stream',position='append',convert='big_endian')
 
-   	   if ( proc == 0    ) write(10) 'SCALARS '//'bathy'//' double 1'//char(10)
-         if ( proc == 0    ) write(10) 'LOOKUP_TABLE default'//char(10)
-                            do i = 1, mesh%nc
-                             write(10) bathy_cell(i)
-                            enddo
-         if ( proc == np-1 ) write(10) char(10)
-         close(10)
+   ! 	   if ( proc == 0    ) write(10) 'SCALARS '//'bathy'//' double 1'//char(10)
+   !       if ( proc == 0    ) write(10) 'LOOKUP_TABLE default'//char(10)
+   !                          do i = 1, mesh%nc
+   !                           write(10) bathy_cell(i)
+   !                          enddo
+   !       if ( proc == np-1 ) write(10) char(10)
+   !       close(10)
 
-      end if
+   !    end if
 
-      call mpi_wait_all
+   !    call mpi_wait_all
 
-   enddo
+   ! enddo
 
    !===================================================================================================================!
    !   Writing VTK file water surface elevation
@@ -1944,26 +2031,7 @@ SUBROUTINE v_vtk_bin( dof , mesh , filename )
       call mpi_wait_all
 
    enddo
-#ifdef USE_INFIL
-   !===================================================================================================================!
-   ! Writing VTK file dof%infil cell data
-   !===================================================================================================================!
-   
-    if (bc_infil .ne. 0) then
-    
-        do k = 0,np-1
-            if ( proc == k ) then
-                open(10,file=filename,status='old',form= 'unformatted',access='stream',position='append',convert='big_endian')
-            if ( proc == 0 ) write(10) 'SCALARS '//'dof_infil'//' double 1'//char(10)
-                if ( proc == 0 ) write(10) 'LOOKUP_TABLE default'//char(10)
-                                    write(10) dof%infil(1:mesh%nc)
-                if ( proc == np-1 ) write(10) char(10)
-                close(10)
-            end if
-            call mpi_wait_all
-        end do
-    
-    endif
+
     
    !===================================================================================================================!
    ! Writing VTK file manning cell data
@@ -1987,7 +2055,7 @@ SUBROUTINE v_vtk_bin( dof , mesh , filename )
    !===================================================================================================================!
    ! Writing VTK file rain cell data
    !===================================================================================================================!
-
+#ifdef USE_INFIL
     if (bc_rain == 1) then
 
         do k = 0,np-1
@@ -2418,7 +2486,7 @@ SUBROUTINE v_vtk_bin_init( dof , mesh , filename )
 !   Writing VTK file porosity cell data
 !===================================================================================================================!
 
-   if ( use_porosity == 1 ) then
+   ! if ( use_porosity == 1 ) then
 ! write(*,*) proc, SPorosity%land
 ! write(*,*) proc, SPorosity%Phi
 
@@ -2477,7 +2545,7 @@ SUBROUTINE v_vtk_bin_init( dof , mesh , filename )
 !         end if
 !         call mpi_wait_all
 !     enddo
-   end if
+   ! end if
 
 #endif
 
@@ -2554,6 +2622,21 @@ SUBROUTINE v_vtk_bin_init( dof , mesh , filename )
 !
 !     endif
 
+
+        do k = 0,np-1
+            if ( proc == k ) then
+                open(10,file=filename,status='old',form= 'unformatted',access='stream',position='append',convert='big_endian')
+            if ( proc == 0 ) write(10) 'SCALARS '//'cell_type'//' integer 1'//char(10)
+                if ( proc == 0 ) write(10) 'LOOKUP_TABLE default'//char(10)
+                                do i = 1,mesh%nc
+                                    write(10) mesh%cell(i)%type
+                                enddo
+                if ( proc == np-1 ) write(10) char(10)
+                close(10)
+            end if
+            call mpi_wait_all
+        end do
+
 END SUBROUTINE v_vtk_bin_init
 
 #ifdef USE_PORO
@@ -2567,7 +2650,7 @@ SUBROUTINE write_static_cell_data( mesh )
 
     ! Variables locales
     INTEGER  :: index
-    REAL(rp) :: W
+
 
     ! N'écrit le fichier que depuis le processus principal pour éviter les conflits d'écriture
     if (proc == 0) then

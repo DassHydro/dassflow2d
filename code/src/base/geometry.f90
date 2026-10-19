@@ -445,9 +445,8 @@ SUBROUTINE Build_1Dlike_Connectivity(mesh)
    do i=1,mesh%nc
       nup(i)=0
       ndown(i)=0
-      if (mesh%cell(i)%nbed == 3) then
-         mesh%cell(i)%type = 1 ! 2D cell by default for triangular cells
-      else
+      mesh%cell(i)%type = 1
+      if (mesh%cell(i)%nbed == 4) then
          mesh%cell(i)%type = 2
       endif
    enddo
@@ -471,27 +470,41 @@ SUBROUTINE Build_1Dlike_Connectivity(mesh)
    nup   = 0
    ndown = 0
    
-   do ie=1,mesh%ne
-      if(.not.mesh%edge(ie)%boundary) then
+   do ie = 1, mesh%ne
+   if (.not. mesh%edge(ie)%boundary) then
 
-         c1 = mesh%edge(ie)%cell(1)
-         c2 = mesh%edge(ie)%cell(2)
+      c1 = mesh%edge(ie)%cell(1)
+      c2 = mesh%edge(ie)%cell(2)
 
-         ndown(c1)=ndown(c1)+1
-         mesh%cell(c1)%down(ndown(c1)) = c2
+      ! Mise à jour des connectivités amont / aval
+      ndown(c1) = ndown(c1) + 1
+      mesh%cell(c1)%down(ndown(c1)) = c2
 
-         nup(c2)=nup(c2)+1
-         mesh%cell(c2)%up(nup(c2)) = c1
+      nup(c2) = nup(c2) + 1
+      mesh%cell(c2)%up(nup(c2)) = c1
 
-         if (mesh%cell(c1)%type == 2 .and. mesh%cell(c2)%type == 2) then
-            mesh%edge(ie)%type = 2          ! 1Dlike - 1Dlike
-         !  elseif (mesh%cell(c1)%type /= mesh%cell(c2)%type) then
-         !    mesh%edge(ie)%type = 3          ! interface 1Dlike / 2D
-         else
-            mesh%edge(ie)%type = 1          ! 2D - 2D
-         endif
+      ! Typer l'arête selon les mailles adjacentes
+      if (mesh%cell(c1)%type == 2 .and. mesh%cell(c2)%type == 2) then
+         
+         mesh%edge(ie)%type = 3   ! Interface 1Dlike / 1Dlike
+
+      ! elseif (mesh%cell(c1)%type == 2 .or. mesh%cell(c2)%type == 2) then
+         
+      !    ! Vérifie quel type de maille 2D est accolée à la maille 1Dlike (type 2)
+      !    if (mesh%cell(c1)%type == 1 .or. mesh%cell(c2)%type == 1) then
+      !       mesh%edge(ie)%type = 2 ! Interface 1Dlike / 2D floodplain
+      !    elseif (mesh%cell(c1)%type == 3 .or. mesh%cell(c2)%type == 3) then
+      !       mesh%edge(ie)%type = 5 ! Interface 1Dlike / 2D confluence
+      !    endif
+
+      else
+         
+         mesh%edge(ie)%type = 1   ! Interface 2D / 2D
+
       endif
-   enddo
+
+   endif
+enddo
 
 END SUBROUTINE Build_1Dlike_Connectivity
 

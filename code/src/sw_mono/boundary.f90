@@ -229,9 +229,15 @@ SUBROUTINE calc_boundary_state( mesh , hL , zL , uL , vL , hR , zR , uR , vR )
 
       case( 'zspresc' )
 
+               ! write(*,*) "hr zspresc", tc, ib
+               ! write(*,*) ie, bathy_cell( mesh%edge(ie)%cell(1) )
+               ! write(*,*) bc%zspresc( mesh%edgeb( ib )%group )%z
+               
+               ! write(*,*) linear_interp( bc%zspresc( ib )%t ,bc%zspresc( ib )%z , tc )! &
          hR  =   max(0._rp , &
                 linear_interp( bc%zspresc( 1 )%t ,bc%zspresc( 1 )%z , tc ) &
-               - bathy_cell( mesh%edge(ie)%cell(1) ) )! &
+               - bathy_cell( mesh%edge(ie)%cell(1) ) )
+
 !                - slope_y(1) * mesh%cell( mesh%edge(ie)%cell(1) )%surf / mesh%edge(ie)%length &
 !                - slope_x(1) * mesh%cell( mesh%edge(ie)%cell(1) )%surf / mesh%edge(ie)%length)
 
@@ -251,7 +257,7 @@ SUBROUTINE calc_boundary_state( mesh , hL , zL , uL , vL , hR , zR , uR , vR )
    !===================================================================================================================!
 
       case( 'hpresc' )
-
+            
          hR  = linear_interp( bc%hpresc( 1 )%t , &
                               bc%hpresc( 1 )%h , tc )
          !FORMER M_USER_DATA outflow_user( tc , mesh%cellb(ib)%grav%x , mesh%cellb(ib)%grav%y )

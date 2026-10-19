@@ -113,20 +113,24 @@ SUBROUTINE euler_time_step_first_b1( dof , mesh, poro_unit, it)
       iR = mesh%edge(ie)%cell(2) !Left cell id for a normal cells
 !      if ( mesh%edge(ie)%type == 2) then !If 1Dlike edge, do not compute has flux is computed over each connected classic 2D cell
 !          cycle
-      if ( mesh%edge(ie)%type == 4 ) then ! This is a 1Dlike edge that is connected to other cell types : do not compute and instead compute flux on the other side of the edge at 2D cells
+      if ( mesh%edge(ie)%type == 4 .or. mesh%edge(ie)%type == 5) then ! This is a 1Dlike edge that is connected to other cell types : do not compute and instead compute flux on the other side of the edge at 2D cells
          cycle
-      elseif ( mesh%edge(ie)%type == 3 ) then ! If "lateral" cell, i.e. linking a 2D and 1Dlike cell
-         ! write(*,*) ie, "mesh%edge(ie)%type == 3", "cell_type:", iL, mesh%cell(iL)%type, iR, mesh%cell(iR)%type
+      elseif ( mesh%edge(ie)%type == 2 ) then ! If "lateral" cell, i.e. linking a 2D and 1Dlike cell
+          
          ! if (mesh%cell(iL)%type == 2) then! If the current cell is the 1Dlike cell, skip flux computation
          !       cycle
          ! endif
          if (mesh%edge(ie)%length <= zerom) then! If the base wall boundary length has been reduce to 0 (full edge covered bu connected 2D cells), skip
               cycle
           endif
-
+         if (mesh%edge(ie)%cell1D2D .ne. 0) then
           iR = mesh%edge(ie)%cell1D2D !Get id of the single 1D-like cell with interface in the connected bc number => this should be done once!
-         
+         else
+          write(*,*) "Error: cell1D2D is 0 for cell ", iL
+          stop
          endif
+         ! write(*,*) ie, "mesh%edge(ie)%type == 2", " cell_type: ", iL, mesh%cell(iL)%type, iR
+      endif
 
 
       hL(1) = dof%h( iL )
@@ -193,7 +197,9 @@ SUBROUTINE euler_time_step_first_b1( dof , mesh, poro_unit, it)
             phiL  =  SPorosity%Phi( iL )
             phiR  =  SPorosity%Phi( iR )
 #endif
-
+! if ( mesh%edge(ie)%type == 2 ) then
+!    write(*,*) ie, "mesh%edge(ie)%type == 2",  hL(1) , zL, hR(1) , zR, phiL, phiR
+! endif
          end if
 
          !=============================================================================================================!
@@ -234,7 +240,7 @@ SUBROUTINE euler_time_step_first_b1( dof , mesh, poro_unit, it)
          ! - Feedback control of bathy_cell in ghost cells to properly control the Qin imposed
          ! - Calculation of nflux sum for each inflow
          !=============================================================================================================!
-
+         ! if (mesh%edge(ie)%type > 0) write(*,*) ie, mesh%edge(ie)%type, nflux(1), iR, iL, hR(1), hL(1), phiR, phiL, zR, zL
          if ( mesh%edge(ie)%boundary ) then
             ! write(*,*) ie, mesh%edge(ie)%lim, mesh%edgeb(mesh%edge(ie)%lim)%group, mesh%edgeb(mesh%edge(ie)%lim)%typlim, nflux(1)
             call boundary_post( nflux(1) , iR , mesh )
@@ -255,14 +261,15 @@ SUBROUTINE euler_time_step_first_b1( dof , mesh, poro_unit, it)
          tflux( 1 , iL )  =  tflux( 1 , iL )  +  lflux(1)
          tflux( 2 , iL )  =  tflux( 2 , iL )  +  lflux(2)  -  mesh%edge(ie)%normal%x * mesh%edge(ie)%length * s2L
          tflux( 3 , iL )  =  tflux( 3 , iL )  +  lflux(3)  -  mesh%edge(ie)%normal%y * mesh%edge(ie)%length * s2L
-! if (iR == 37) write(*,*) mesh%edge(ie)%boundary, mesh%edge(ie)%subdomain
+!  if (iL == 103 .or. iL == 272) write(*,*) tc, ie, iL, iR, "tflux, lflux", tflux( 1 , iL )  ,  lflux(1)
+!  if (iR == 272) write(*,*) mesh%edge(ie)%boundary, mesh%edge(ie)%subdomain
          if ( .not. mesh%edge(ie)%boundary .and. .not. mesh%edge(ie)%subdomain ) then
-! if (iR == 37) write(*,*) "CURRENTLY SUBSTRACTING ", lflux(1), "FROM TFLUX ", tflux( 1 , iR )," AT CELL ", iR
 
+!  if (iR == 272) write(*,*) "CURRENTLY SUBSTRACTING ", lflux(1), "FROM TFLUX ", tflux( 1 , iR )," AT CELL ", iR
             tflux( 1 , iR )  =  tflux( 1 , iR )  -  lflux(1)
             tflux( 2 , iR )  =  tflux( 2 , iR )  -  lflux(2)  -  mesh%edge(ie)%normal%x * mesh%edge(ie)%length * s2R
             tflux( 3 , iR )  =  tflux( 3 , iR )  -  lflux(3)  -  mesh%edge(ie)%normal%y * mesh%edge(ie)%length * s2R
-
+!  if (iR == 103 .or. iR == 272) write(*,*) tc, ie, iR, iL,"tflux, lflux", tflux( 1 , iR )  ,  lflux(1)
          end if
 #else
          tflux( 1 , iL ) = tflux( 1 , iL ) + lflux(1)
@@ -290,11 +297,11 @@ SUBROUTINE euler_time_step_first_b1( dof , mesh, poro_unit, it)
       endif
 
 ! if (mesh%edge(ie)%type == 3) then
-!     write(*,*) "Computing connectivity flux between cells ", iL, ' and ', iR, " through edge ", ie, " : flux = ", lflux(1)
-!     write(*,*) hL, hR, uL, uR, phiL, phiR, hL(1)/phiL, hR(1)/phiR
-! elseif (ie == 108) then
 !    write(*,*) "Computing connectivity flux between cells ", iL, ' and ', iR, " through edge ", ie, " : flux = ", lflux(1)
-!    write(*,*) hL, hR, uL, uR, phiL, phiR, hL(1)/phiL, hR(1)/phiR
+!    write(*,*) hL(1), hR(1), uL(2), uR(2), phiL, phiR
+! if (ie == 310 .or. ie == 307) then
+!    write(*,*) "Computing connectivity flux between cells ", iL, ' and ', iR, " through edge ", ie, " : flux = ", lflux(1)
+!    write(*,*) hL(1), hR(1), uL(2), uR(2), phiL, phiR
 ! endif 
 
    enddo
@@ -322,11 +329,11 @@ SUBROUTINE euler_time_step_first_b1( dof , mesh, poro_unit, it)
       v = dof%v(i)
 
 #ifdef USE_PORO
-! if (i == 37) write(*,*) i,tc, dof%h(i), SPorosity%Phi( i ), tflux(1,i),  mesh%cell(i)%invsurf
-! if (i == 238) write(*,*) i,tc, dof%h(i), SPorosity%Phi( i ), tflux(1,i),  mesh%cell(i)%invsurf
+!  if (i == 103) write(*,*) i,tc, dof%h(i), SPorosity%Phi( i ), tflux(1,i),  mesh%cell(i)%invsurf
+!  if (i == 272) write(*,*) i,tc, dof%h(i), SPorosity%Phi( i ), tflux(1,i),  mesh%cell(i)%invsurf
       dof%h(i)  =  max( 0._rp , h  -  dt / SPorosity%Phi( i ) * tflux(1,i) * mesh%cell(i)%invsurf )
-! if (i == 37) write(*,*) i,tc, dof%h(i)
-! if (i ==238) write(*,*) i,tc, dof%h(i)
+!  if (i == 103) write(*,*) i,tc, dof%h(i)
+!  if (i == 272) write(*,*) i,tc, dof%h(i)
 #else
       dof%h(i) = max( 0._rp , h - dt * tflux(1,i) * mesh%cell(i)%invsurf )
 #endif
@@ -418,10 +425,10 @@ SUBROUTINE euler_time_step_first_b1( dof , mesh, poro_unit, it)
          if ( friction == 1 ) then
             vel = sqrt( dof%u( i )**2 + dof%v( i )**2 )
             sfl = dof%h( i )**d2p3 + sqrt( dof%h( i)**d4p3 + 4._rp * dt * g * &
-                   ( manning( land( i ) ) * dof%h( i )**manning_beta( land( i ) ))**2 * vel )
+                   ( abs(manning( land( i ) ) )* dof%h( i )**manning_beta( land( i ) ))**2 * vel )
             sfl = 2._rp * dof%h( i )**d2p3 / sfl
          else if ( friction == 2 ) then
-            sfl = one - dt * manning( land( i ) )
+            sfl = one - dt * abs(manning( land( i ) ))
          else
             sfl = 1._rp
          end if
@@ -438,7 +445,6 @@ SUBROUTINE euler_time_step_first_b1( dof , mesh, poro_unit, it)
    call com_dof( dof , mesh )
    call com_var_r( bathy_cell , mesh ) ! Required MPI Communication due to inverse variable dependency
 
-
 CONTAINS
 
 
@@ -447,100 +453,135 @@ CONTAINS
 !==================================================================================================================!
 
 SUBROUTINE update_all_porosities(dof, mesh)
+
     IMPLICIT NONE
+
     TYPE(unk), INTENT(IN)  :: dof
+
     TYPE(msh), INTENT(IN)  :: mesh
-    
-    INTEGER  :: icell, jloop
-    REAL(rp) :: h, H_k, wetted_area, phi_K_new, macro_area
-    REAL(rp) :: W, Hbanks
-    ! Variables for the wet-dry front management
-    REAL(rp) :: h_virtual, Hk_wet_upstream, macro_area_virtual
-    LOGICAL  :: found_wet_upstream
-    ! Variables for the overbank flow calculation
-    REAL(rp) :: area_parabola_full, area_rectangle_over
-   #TODO : add boundary ghost cells to the update list
-    DO icell = 1, mesh%nc 
 
-        h = dof%h(icell)
+    INTEGER(ip)  :: icell, iedge, ncell, ncell_1d2d, priority, best_priority
+    REAL(rp) :: h, wetted_area, phi_K_new, macro_area
+    REAL(rp) :: W, h_virtual
+    LOGICAL  :: found
+
+    ! TODO : add boundary ghost cells to the update list
+
+ DO icell = 1, mesh%nc
+         
+        h         = dof%h(icell)
         phi_K_new = 1.0_rp
-        ! --- CASE 1: The cell is (almost) dry ---
-        ! Applying the virtual height method.
-        if (h < heps) then
-            
-            found_wet_upstream = .FALSE.
-            Hk_wet_upstream = -1.0E30_rp
 
-            ! DO k = 1, mesh%cell(icell)%nbed
+        IF (h < heps) THEN
 
-               ! ie = mesh%cell(icell)%edge(k)
-            ! if (mesh%cell(icell)%type .ne. 2) then
-            !    phi_K_new = 1.0_rp
-            ! else
-            if (size(mesh%cell(icell)%up) .gt. 0) then
-                  h_virtual = dof%h(mesh%cell(icell)%up(1))! WIP, loop on all 1Dlike cells ?
+            ! --- CASE 1: The cell is (almost) dry ---
+            ! Priority order for wet neighbours to build a virtual depth:
+            !   0) Cell(s) referenced in %up (checked first if available)
+            !   1) Connected 1D-2D cell via edge%cell1D2D
+            !   2) Neighboring cell of type = 2
+            !   3) Neighboring cell of type = 3
+            !   4) Neighboring cell of type = 1
 
+            h_virtual = -1.0_rp
+            found     = .FALSE.
 
-                    if (h_virtual > 0.01_rp) then
+            ! --- Check %up array first ---
+            IF (ALLOCATED(mesh%cell(icell)%up)) THEN
+                IF (SIZE(mesh%cell(icell)%up) > 0) THEN
+                    ncell = mesh%cell(icell)%up(1)
+                    IF (ncell > 0 .AND. ncell <= mesh%nc) THEN
+                        IF (dof%h(ncell) > heps) THEN
+                            h_virtual = dof%h(ncell) - bathy_cell(ncell) + bathy_cell(icell)
+                            if (h_virtual > heps) found  = .TRUE.
+                        END IF
+                    END IF
+                END IF
+            END IF
 
-                        !HERE: get all connected cells depth... this is why porosity should be defined at edges (then average at the cell for now)
+            ! --- Single loop over cell edges checking both cell1D2D and neighboring cells ---
+            IF (.NOT. found) THEN
+                best_priority = 5
 
-                        W = SPorosity%width(icell)
-                        wetted_area = calculate_wetted_area(icell, h_virtual)
-                        macro_area_virtual = W * h_virtual
+                DO k = 1, mesh%cell(icell)%nbed
+                    iedge = mesh%cell(icell)%edge(k)
 
+                    ! -------------------------------------------------------------
+                    ! 1) Check 1D-2D connection via edge%cell1D2D (Priority 1)
+                    ! -------------------------------------------------------------
+                    IF (iedge > 0 .AND. iedge <= mesh%ne) THEN
+                        ncell_1d2d = mesh%edge(iedge)%cell1D2D
 
-                        if (macro_area_virtual > 1.0E-2_rp) then
-                            phi_K_new = wetted_area / macro_area_virtual
-                        ! else
-                        !     phi_K_new = 1.0_rp
-                        endif
-                    endif
-            ! else
-            !    phi_K_new = 1.0_rp
-            endif
-!  if (mesh%cell(icell)%type == 2) write(*,*) "(h_virtual > heps)",h_virtual,icell, phi_K_new, wetted_area, macro_area_virtual
-            ! endif
-            ! END DO
+                        IF (ncell_1d2d > 0 .AND. ncell_1d2d <= mesh%nc) THEN
+                            IF (dof%h(ncell_1d2d) > heps) THEN
+                                IF (1 < best_priority) THEN
+                                    best_priority = 1
+                                    h_virtual     = dof%h(ncell_1d2d) - bathy_cell(ncell_1d2d) + bathy_cell(icell)
+                                    if (h_virtual > heps) found  = .TRUE.
+                                END IF
+                            END IF
+                        END IF
+                    END IF
 
-!   
-        ! --- CASES 2 & 3: The cell is wet ---
+                    ! -------------------------------------------------------------
+                    ! 2) Check adjacent cell on the other side of edge k (Priority 2-4)
+                    ! -------------------------------------------------------------
+                    ncell = mesh%cell(icell)%cell(k)
+
+                    IF (ncell > 0 .AND. ncell <= mesh%nc) THEN
+                        IF (dof%h(ncell) > heps) THEN
+
+                            SELECT CASE (mesh%cell(ncell)%type)
+                                CASE (2)
+                                    priority = 2
+                                CASE (3)
+                                    priority = 3
+                                CASE (1)
+                                    priority = 4
+                                CASE DEFAULT
+                                    priority = 5
+                            END SELECT
+
+                            IF (priority < best_priority) THEN
+                                best_priority = priority
+                                h_virtual     = dof%h(ncell) - bathy_cell(ncell) + bathy_cell(icell)
+                                if (h_virtual > heps) found  = .TRUE.
+                            END IF
+
+                        END IF
+                    END IF
+
+                END DO
+            END IF
+
+            ! --- Compute porosity with virtual depth ---
+            IF (found) THEN
+                W           = SPorosity%width(icell)
+                wetted_area = calculate_wetted_area(icell, h_virtual)
+                macro_area  = W * h_virtual
+
+                IF (macro_area > 1.0E-1_rp) THEN
+                    phi_K_new = wetted_area / macro_area
+                END IF
+            END IF
+
         ELSE
 
-            W = SPorosity%width(icell)
-            H_k = h
-            Hbanks = SPorosity%hbanks(SPorosity%land(icell))
-            macro_area = W * h
+            ! --- CASE 2: The cell is wet ---
+            W           = SPorosity%width(icell)
+            macro_area  = W * h
+            wetted_area = calculate_wetted_area(icell, h)
 
-            ! Case 2: Water has overbanked
-!            IF (H_k >= Hbanks) THEN
-!                ! Area of the full parabola up to the banks
-!                area_parabola_full = calculate_wetted_area(icell, H_k)
-!                ! Area of the rectangular water section above the banks
-!                !area_rectangle_over = W * (H_k - (Hbanks-bathy_cell(icell)))
-!                ! Total wetted area
-!                wetted_area = area_parabola_full !+ area_rectangle_over
-                
-            ! Case 3: Water is in the main channel
-            !ELSE
-                wetted_area = calculate_wetted_area(icell, H_k)
-            !END IF
-
-            ! Porosity calculation (common to cases 2 and 3)
-            IF (macro_area > 1.0E-9_rp) THEN
+            IF (macro_area > 1.0E-3_rp) THEN
                 phi_K_new = wetted_area / macro_area
-            ! ELSE
-            !     ! If h > 0 but macro_area is almost zero, the cell is "full" relative to its depth
-            !     phi_K_new = 1.0_rp 
             END IF
-! if (mesh%cell(icell)%type == 2) write(*,*) "(h ok)",h, icell, phi_K_new, wetted_area, macro_area
-         END IF
 
-         SPorosity%phi(icell) = phi_K_new
-      ENDDO
+        END IF
+! write(*,*) icell, max(h, h_virtual), wetted_area, macro_area, phi_K_new
+        SPorosity%phi(icell) = phi_K_new
+
+    END DO
 
 END SUBROUTINE update_all_porosities
-
 
     
     !===============================================================================================================!
@@ -572,12 +613,12 @@ END SUBROUTINE update_all_porosities
         REAL(rp) :: area
         REAL(rp) :: a, z, gamma, yN, Hbanks, W      !parabola parameters + half the width occupied by water
 
-        a     = SPorosity%a(icell)
+        a      = abs(SPorosity%a(icell))
         gamma  = abs(SPorosity%gamma(SPorosity%land(icell)))
         z     = bathy_cell(icell)
         Hbanks = abs(SPorosity%hbanks(SPorosity%land(icell)))
         
-        IF (H_k <= 0.0_rp .OR. a <= 0.0_rp) THEN
+        IF (H_k <= 0.0_rp .OR. a < 0.0_rp) THEN
             area = 0.0_rp
             RETURN
         ELSE
@@ -596,3 +637,6 @@ END SUBROUTINE update_all_porosities
     END FUNCTION calculate_wetted_area
 
 END SUBROUTINE euler_time_step_first_b1
+
+
+

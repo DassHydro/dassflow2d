@@ -126,8 +126,11 @@ SUBROUTINE Initial( dof0, mesh, my_friction, my_infiltration, my_porosity, my_pa
 #ifdef USE_PORO
     SPorosity%phi(:) = 1.0_rp
     do l = 1, mesh%nc
+      if ( mesh%cell(l)%type .ge. 3 ) then
         SPorosity%width(l) = calculate_width(l, mesh)
-
+      else
+         SPorosity%width(l) = mesh%cell(l)%peri / mesh%cell(l)%nbed
+      endif
       !   h_max_effective = SPorosity%hbanks(SPorosity%land(l))
       !   if (SPorosity%width(l) > 1.0E-6_rp .AND. h_max_effective > 0.0_rp) then
       !       SPorosity%a(l) = h_max_effective / ((SPorosity%width(l) / 2.0_rp)**SPorosity%gamma(SPorosity%land(l)))
@@ -409,94 +412,96 @@ SUBROUTINE Initial( dof0, mesh, my_friction, my_infiltration, my_porosity, my_pa
    !===================================================================================================================!
    !  Loading/Creating hydrograph File
    !===================================================================================================================!
+   if (.not. allocated(bc%hyd)) then
+      filenames(7)="hydrograph.txt"
+      inquire( file = 'hydrograph.txt' , exist = file_exist(1) )
 
-   filenames(7)="hydrograph.txt"
-   inquire( file = 'hydrograph.txt' , exist = file_exist(1) )
+      call mpi_wait_all
 
-   call mpi_wait_all
+      if ( file_exist(1) ) then
 
-   if ( file_exist(1) ) then
+         file_nb = 7
+         open(10,file='hydrograph.txt',status='old')
+         line_read = 1
+         read(10,*, err=100, end=100)
+         line_read = line_read + 1
+         read(10,*, err=100, end=100)
+         line_read = line_read + 1
+         read(10,*, err=100, end=100)
 
-      file_nb = 7
-      open(10,file='hydrograph.txt',status='old')
-      line_read = 1
-      read(10,*, err=100, end=100)
-      line_read = line_read + 1
-      read(10,*, err=100, end=100)
-      line_read = line_read + 1
-      read(10,*, err=100, end=100)
+         line_read = line_read + 1
+         read(10,*, err=100, end=100) bc%nb_in
 
-      line_read = line_read + 1
-      read(10,*, err=100, end=100) bc%nb_in
+      allocate( bc%hyd( bc%nb_in ) )
 
-    allocate( bc%hyd( bc%nb_in ) )
+         do i = 1,bc%nb_in
+         line_read = line_read + 1
+         read(10,*, err=100, end=100)
+         line_read = line_read + 1
+         read(10,*, err=100, end=100)
+         line_read = line_read + 1
+         read(10,*, err=100, end=100)
 
-      do i = 1,bc%nb_in
-        line_read = line_read + 1
-        read(10,*, err=100, end=100)
-        line_read = line_read + 1
-        read(10,*, err=100, end=100)
-        line_read = line_read + 1
-        read(10,*, err=100, end=100)
+         line_read = line_read + 1
+         read(10,*, err=100, end=100) j
 
-        line_read = line_read + 1
-        read(10,*, err=100, end=100) j
-
-         allocate( bc%hyd( i )%t( j ) )
-         allocate( bc%hyd( i )%q( j ) )
+            allocate( bc%hyd( i )%t( j ) )
+            allocate( bc%hyd( i )%q( j ) )
 
 
-         do k = 1,j
-            line_read = line_read + 1
-            read(10,*, err=100, end=100) bc%hyd( i ) %t( k ) , bc%hyd( i )%q( k )
-         end do
-
-         if ( mesh_type == 'basic' ) then
-
-            do k = 1,4
-
-               if ( bc%typ(k,1)(1:8)  ==  'discharg' ) then
-
-                  bc%typ ( k , 2 )  =  'file'
-
-                  bc%grpf( k     )  =  i
-
-                  exit
-
-               end if
-
-               if ( k == 4 .and. bc%typ(k,2) == '' ) &
-
-               !call Stopping_Program_Sub( 'Hydrograph given and no discharg boundary is specified' )
-                write(*,*) 'BEWARE : Hydrograph given and no discharg boundary is specified'
-
+            do k = 1,j
+               line_read = line_read + 1
+               read(10,*, err=100, end=100) bc%hyd( i ) %t( k ) , bc%hyd( i )%q( k )
             end do
 
-         end if
+            if ( mesh_type == 'basic' ) then
 
-      end do
+               do k = 1,4
+
+                  if ( bc%typ(k,1)(1:8)  ==  'discharg' ) then
+
+                     bc%typ ( k , 2 )  =  'file'
+
+                     bc%grpf( k     )  =  i
+
+                     exit
+
+                  end if
+
+                  if ( k == 4 .and. bc%typ(k,2) == '' ) &
+
+                  !call Stopping_Program_Sub( 'Hydrograph given and no discharg boundary is specified' )
+                  write(*,*) 'BEWARE : Hydrograph given and no discharg boundary is specified'
+
+               end do
+
+            end if
+
+         end do
 
 
-		close(10)
+         close(10)
 
-	else if ( any( bc%typ(:,1)(1:8)  ==  'discharg' ) ) then
-				write(*,*) " <ERROR> no File hydrograph.txt provided and any( bc%typ(:,1)(1:8)  ==  'discharg' )"
-!~ 	!#write(*,*) dta
-!~       if ( dta > zerom ) then
+      else if ( any( bc%typ(:,1)(1:8)  ==  'discharg' ) ) then
+               write(*,*) " <ERROR> no File hydrograph.txt provided and any( bc%typ(:,1)(1:8)  ==  'discharg' )"
+   !~ 	!#write(*,*) dta
+   !~       if ( dta > zerom ) then
 
-!~          call gen_hydrograph
-!~          write(*,*) 'File hydrograph.txt generated with provided dta and inflow_user'
-!~          !call Stopping_Program_Sub( 'File hydrograph.txt generated with provided dta and inflow_user' )
+   !~          call gen_hydrograph
+   !~          write(*,*) 'File hydrograph.txt generated with provided dta and inflow_user'
+   !~          !call Stopping_Program_Sub( 'File hydrograph.txt generated with provided dta and inflow_user' )
 
-!~       else
-!~          call gen_hydrograph
-!~          write(*,*) ' <WARNING> File hydrograph.txt generated with provided dta and inflow_user'
-!~          !call Stopping_Program_Sub( 'File hydrograph.txt not provided ... (can be genetated with dta and inflow_user)' )
+   !~       else
+   !~          call gen_hydrograph
+   !~          write(*,*) ' <WARNING> File hydrograph.txt generated with provided dta and inflow_user'
+   !~          !call Stopping_Program_Sub( 'File hydrograph.txt not provided ... (can be genetated with dta and inflow_user)' )
 
-!~       end if
+   !~       end if
 
-    end if
-
+      end if
+   else
+      write(*,*) "Skipped reading hydrograph.txt : BCs already defined through wrapping."
+   endif
 
    call my_bc_2_fortran(my_bc)
 
@@ -1923,7 +1928,7 @@ end do
    
 ! define values for each patch
 do i = 1,SPorosity%nland
-   SPorosity%Phi( i ) = my_porosity%Phi( i )
+   SPorosity%Phi( i ) = 1 !my_porosity%Phi( i )
    !SPorosity%a( i ) = my_porosity%a( i )
    SPorosity%gamma( i ) = my_porosity%gamma( i )
    SPorosity%hbanks( i ) = my_porosity%hbanks( i )
@@ -2086,7 +2091,7 @@ SUBROUTINE my_bc_2_fortran(my_bc)
 
     type( bcs ), intent(in   )  ::  my_bc
 
-
+write(*,*) "Calling my_bc_2_fortran"
     if (allocated(my_bc%rain)) then
       allocate(bc%rain(my_bc%nb_rn))
       bc%nb_rn = my_bc%nb_rn
@@ -2122,16 +2127,24 @@ SUBROUTINE my_bc_2_fortran(my_bc)
      endif
 
       if ( allocated(my_bc%hyd) ) then
-         do i = 1, bc%nb_in
+
+         if (allocated(bc%hyd)) deallocate(bc%hyd)
+         allocate(bc%hyd(my_bc%nb_in))
+         bc%nb_in = my_bc%nb_in
+         
+         do i = 1, my_bc%nb_in
 !             write(*,*) i, bc%hyd(i)%t(:), bc%hyd(i)%q(:)
+            ! deallocate(bc%hyd(i)%t)
+            ! deallocate(bc%hyd(i)%q)
+            allocate(bc%hyd(i)%t(my_bc%hyd(i)%nb_dt))
+            allocate(bc%hyd(i)%q(my_bc%hyd(i)%nb_dt))
             bc%hyd(i)%t(:) = my_bc%hyd(i)%t
             bc%hyd(i)%q(:) = my_bc%hyd(i)%q
+
 !             write(*,*) i+10, bc%hyd(i)%t(:), bc%hyd(i)%q(:)
          enddo
+
       endif
-
-
-    
 
 END SUBROUTINE my_bc_2_fortran
 
@@ -2165,9 +2178,11 @@ FUNCTION calculate_width(icell, mesh) RESULT(W)
     ! Average the length of all 1D-1D edges
     DO k = 1, mesh%cell(icell)%nbed
 
-        ie = mesh%cell(icell)%edge(k)
 
-        IF (mesh%edge(ie)%type == 2) THEN
+        ie = mesh%cell(icell)%edge(k)
+      ! write(*,*) icell, mesh%cell(icell)%type, ie, k
+      ! write(*,*) mesh%edge(ie)%type
+        IF (mesh%edge(ie)%type == 3 .or. mesh%edge(ie)%type == 5) THEN
             length = length + mesh%edge(ie)%length
             count  = count + 1
         END IF

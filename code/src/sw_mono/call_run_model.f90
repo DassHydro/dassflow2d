@@ -169,6 +169,7 @@ CONTAINS
  if(allocated(innovW))	deallocate(innovW)
  if(allocated(innovQ))	deallocate(innovQ)
 
+
  end subroutine Model_finalise
 
 
@@ -390,7 +391,7 @@ end subroutine init_back
   ! main routine
   !======================================================================================================================!
 
-  subroutine run(mdl, arg)
+  subroutine run(mdl, arg, nitermax)
   !>++++++++++++++++++++++++++++++++++++++++++++++++
   !>FORTRAN DOCUMENTATION
   !>++++++++++++++++++++++++++++++++++++++++++++++++
@@ -407,21 +408,30 @@ end subroutine init_back
 
  implicit none
 
- ! input/ output variables
-
- type(Model), intent(inout) :: mdl                  !> model instance
- character(len=*), optional, intent(in) :: arg      !> arguments precising the type of simulation we want
- character(len=32) :: arg_value                     !> arg variable treated for fortran reading
+! input / output variables
+ type(Model), intent(inout)             :: mdl               !> model instance
+ character(len=*), optional, intent(in) :: arg               !> arguments precising the type of simulation
+ integer(ip), optional, intent(in)      :: nitermax          !> maximum number of iterations
 
  ! local variables
+ character(len=32) :: arg_value
+ integer(ip)       :: nitermax_value
+ integer(ip)       :: num_points_display
 
-  integer(ip)  ::  num_points_display
+
 
  arg_value(:)=' '
  if (present(arg)) then
    arg_value = arg
  else
    arg_value(1:6) = 'direct'
+ endif
+
+! Process optional nitermax argument
+ if (present(nitermax)) then
+    nitermax_value = nitermax
+ else
+    nitermax_value = 100
  endif
 
  !<======================================================================================================================!
@@ -462,7 +472,7 @@ end subroutine init_back
 
      call Print_Screen( 'start_minimize' )
 
-           call minimize_cost( mdl%mesh , mdl%dof0 , mdl%dof )
+           call minimize_cost( mdl%mesh , mdl%dof0 , mdl%dof, nitermax_value )
 
            call Print_Screen( 'end_minimize' )
    #endif
@@ -494,6 +504,30 @@ end subroutine init_back
 
    ! deallocate the
    call Model_finalise(mdl)
+
+ end subroutine
+
+ subroutine reset_innov_time()
+  !>++++++++++++++++++++++++++++++++++++++++++++++++
+  !>FORTRAN DOCUMENTATION
+  !>++++++++++++++++++++++++++++++++++++++++++++++++
+  !>run
+  !>-------------------
+  !>details
+  !>-------------------
+  !> Dealocate the model variable
+  !> so that it will be safe to run another simulation
+  !> WARNING: if not done, allocation fault will happen
+
+   implicit none
+   ! deallocate the
+   
+   do i = 1, size(station)
+      innovation( i )%ind_t = 1
+      ! innovQ( i )%ind_t = 1
+      ! innovUV( i )%ind_t = 1
+      ! innovW( i )%ind_t = 1
+    enddo
 
  end subroutine
 
@@ -883,6 +917,8 @@ SUBROUTINE bc_initialise(my_bc, mesh, nb_dt_in)
     !         allocate(my_bc%rain(i)%q(my_bc%nb_rn_t))
     !     enddo
     ! endif
+    if (allocated(bc%hyd)) deallocate(bc%hyd)
+    allocate(bc%hyd(bc%nb_in))
 
     if (my_bc%nb_in .gt. 0) then
 
@@ -1467,12 +1503,13 @@ END SUBROUTINE write_hydrograph
         ! mesh%cell(id_outer_cell)%up(1) = id_inner_cell
         
 
-
-        ! NOT CLEAN BUT NEEDED FOR NOW, TODO = BUILD PROPER 1Dlike CONNECTIVITY WITH UPSTREAM/DOWNSTREAM cellS
-        ! write(*,*) "id_inner_cell",mesh%cell(id_inner_cell)%up, size(mesh%cell(id_inner_cell)%up)
-        if ( size(mesh%cell(id_inner_cell)%up) .gt. 0 ) mesh%cell(id_inner_cell)%up(1) = id_outer_cell
-        ! write(*,*) "id_outer_cell",mesh%cell(id_outer_cell)%up, size(mesh%cell(id_outer_cell)%up)
-        if (size(mesh%cell(id_outer_cell)%up) .gt. 0) mesh%cell(id_outer_cell)%up(1) = id_inner_cell
+        if (id_inner_cell .gt. 0) then
+          ! NOT CLEAN BUT NEEDED FOR NOW, TODO = BUILD PROPER 1Dlike CONNECTIVITY WITH UPSTREAM/DOWNSTREAM cellS
+          ! write(*,*) "id_inner_cell",mesh%cell(id_inner_cell)%up, size(mesh%cell(id_inner_cell)%up)
+          if ( size(mesh%cell(id_inner_cell)%up) .gt. 0 ) mesh%cell(id_inner_cell)%up(1) = id_outer_cell
+          ! write(*,*) "id_outer_cell",mesh%cell(id_outer_cell)%up, size(mesh%cell(id_outer_cell)%up)
+          if (size(mesh%cell(id_outer_cell)%up) .gt. 0) mesh%cell(id_outer_cell)%up(1) = id_inner_cell
+        endif
 
      write(*,*) "Connected edge", id_2D_edge, " to 1Dlike cell ", id_inner_cell
      write(*,*) "Ensured edge", id_1D_edge, "is not a boundary"
