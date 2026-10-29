@@ -131,38 +131,13 @@ SUBROUTINE Initial( dof0, mesh, my_friction, my_infiltration, my_porosity, my_pa
       else
          SPorosity%width(l) = mesh%cell(l)%peri / mesh%cell(l)%nbed
       endif
-      !   h_max_effective = SPorosity%hbanks(SPorosity%land(l))
-      !   if (SPorosity%width(l) > 1.0E-6_rp .AND. h_max_effective > 0.0_rp) then
-      !       SPorosity%a(l) = h_max_effective / ((SPorosity%width(l) / 2.0_rp)**SPorosity%gamma(SPorosity%land(l)))
-      !   else
-      !       SPorosity%a(l) = 1.0_rp 
-      !   endif
     end do
 #endif
-
-!
-!      if (allocated(my_bc%rain)) then
-!          call my_bc_2_fortran(my_bc)
-!      elseif (.not. allocated(bc%rain)) then
-!         allocate( bc%rain(1) )
-!         allocate( bc%rain(1)%q(1) )
-!         allocate( bc%rain(1)%t(1) )
-!
-!         bc%rain(1)%q = 0._rp
-!         bc%rain(1)%t = 0._rp
-!         bc%rain(1)%cumul = 0._rp
-!         bc%rain(1)%qin = 0._rp
-!      endif
      
 #ifdef USE_MPI
-! write(*,*) proc, "infil%land", size(infil%land),minval(infil%land),maxval(infil%land)
    call swap_vec_i  ( land , swap_index( 1 : mesh%nc ) )
    call reallocate_i( land ,                 mesh%nc   )
 
-!    if (bc_rain == 1) then
-!          call swap_vec_i  ( bc%rain_land , swap_index( 1 : mesh%nc ) )
-!          call reallocate_i( bc%rain_land ,                 mesh%nc   )
-!    endif
 #ifdef USE_PORO
    if (use_porosity .ne. 0) then
          call swap_vec_i  ( SPorosity%land , swap_index( 1 : mesh%nc ) )
@@ -178,14 +153,7 @@ SUBROUTINE Initial( dof0, mesh, my_friction, my_infiltration, my_porosity, my_pa
    if (allocated(phys_desc%soil_land)) then
          call swap_vec_i  ( phys_desc%soil_land , swap_index( 1 : mesh%nc ) )
          call reallocate_i( phys_desc%soil_land ,                 mesh%nc   )
-         
-!          if (use_ptf == 1) then
-!             call swap_vec_i  ( phys_desc%ptf_land , swap_index( 1 : mesh%nc ) )
-!             call reallocate_i( phys_desc%ptf_land ,                 mesh%nc   )
-!          endif
    endif
-
-! write(*,*) proc, "infil%land", size(infil%land),minval(infil%land),maxval(infil%land)
 #endif
    call swap_vec_r  ( bathy_cell , swap_index( 1 : mesh%nc + mesh%ncb ) )
 
@@ -193,7 +161,6 @@ SUBROUTINE Initial( dof0, mesh, my_friction, my_infiltration, my_porosity, my_pa
 
    !===================================================================================================================!
    !  DOF Initialization --> dof pushed from python
-   ! just keep parralel order com_dof
    !===================================================================================================================!
 
    filenames(1) = "ic.bin"
@@ -251,7 +218,9 @@ SUBROUTINE Initial( dof0, mesh, my_friction, my_infiltration, my_porosity, my_pa
    !===================================================================================================================!
    !  Boundary Condition Initialization
    !===================================================================================================================!
-
+   if (allocated(bc%inflow)) deallocate(bc%inflow)
+   if (allocated(bc%outflow)) deallocate(bc%outflow)
+   if (allocated(bc%sum_mass_flux)) deallocate(bc%sum_mass_flux)
    allocate( bc%inflow ( 2 * mesh%neb ) )
    allocate( bc%outflow( 2 * mesh%neb ) )
    allocate( bc%sum_mass_flux( bc%nb ) )
@@ -284,11 +253,14 @@ SUBROUTINE Initial( dof0, mesh, my_friction, my_infiltration, my_porosity, my_pa
       read(10,*, err=100, end=100) bc%nb_gr4in
       line_read = line_read + 1
 
-      if (.not. allocated(bc%gr4)) allocate( bc%gr4( bc%nb_gr4in ))
+      if (allocated(bc%gr4)) deallocate(bc%gr4)
+      allocate( bc%gr4( bc%nb_gr4in ))
 
       if (use_Qobs_gr4 == 1) then
-         if (.not. allocated(stationQ)) allocate( stationQ(bc%nb_gr4in))
+         if (allocated(stationQ)) deallocate(stationQ)
+         allocate( stationQ(bc%nb_gr4in))
       else
+        if (allocated(stationQ)) deallocate(stationQ)
         write(*,*) "Attempt to allocate already allocated variable stationQ when reading GR4params.txt"
       endif
 
@@ -316,7 +288,7 @@ SUBROUTINE Initial( dof0, mesh, my_friction, my_infiltration, my_porosity, my_pa
        write(filename,'("GR4forcings_",1I1.1,".txt")') i
 
       file_nb = 5
-      open(10,file=,status='old',form='formatted')
+      open(10,file=filename,status='old',form='formatted')
       line_read = 0
 
             read(10,*, err=100, end=100)
@@ -324,6 +296,10 @@ SUBROUTINE Initial( dof0, mesh, my_friction, my_infiltration, my_porosity, my_pa
             read(10,*, err=100, end=100) l
             line_read = line_read + 1
 
+            if (allocated(bc%gr4( i )%t)) deallocate(bc%gr4( i )%t)
+            if (allocated(bc%gr4( i )%P)) deallocate(bc%gr4( i )%P)
+            if (allocated(bc%gr4( i )%E)) deallocate(bc%gr4( i )%E)
+            if (allocated(bc%gr4( i )%Q)) deallocate(bc%gr4( i )%Q)
             allocate( bc%gr4( i )%t( l ))
             allocate( bc%gr4( i )%P( l ))
             allocate( bc%gr4( i )%E( l ))
@@ -338,14 +314,6 @@ SUBROUTINE Initial( dof0, mesh, my_friction, my_infiltration, my_porosity, my_pa
        enddo
 
    else
-
-!     allocate( bc%gr4( 1 ) )
-!     allocate( bc%gr4( 1 )%P( 1 ) )
-!     allocate( bc%gr4( 1 )%E( 1 ) )
-!     allocate( bc%gr4( 1 )%t( 1 ) )
-!     allocate( bc%gr4( 1 )%Q( 1 ) )
-!
-!     else
 
       call Stopping_Program_Sub( 'File GR4data.txt not provided ... Stopping.' )
 
@@ -389,6 +357,8 @@ SUBROUTINE Initial( dof0, mesh, my_friction, my_infiltration, my_porosity, my_pa
          read(10,*, err=100, end=100) l
          line_read = line_read + 1
 
+         if (allocated(bc%gr4( i )%P0)) deallocate(bc%gr4( i )%P0)
+         if (allocated(bc%gr4( i )%E0)) deallocate(bc%gr4( i )%E0)
          allocate( bc%gr4( i )%P0( l ))
          allocate( bc%gr4( i )%E0( l ))
 
@@ -402,11 +372,6 @@ SUBROUTINE Initial( dof0, mesh, my_friction, my_infiltration, my_porosity, my_pa
    else
         write(*,*)'No GR4_PEwarmup.txt file found.'
    endif
-
-
-!    do catchnb = 1, nb_gr4in
-!         call GR4_main("warmup") !1 year run using P0 and E0 to generate reservoir statest consistent
-!    enddo
 #endif
 
    !===================================================================================================================!
@@ -432,7 +397,8 @@ SUBROUTINE Initial( dof0, mesh, my_friction, my_infiltration, my_porosity, my_pa
          line_read = line_read + 1
          read(10,*, err=100, end=100) bc%nb_in
 
-      allocate( bc%hyd( bc%nb_in ) )
+         if (allocated(bc%hyd)) deallocate(bc%hyd)
+         allocate( bc%hyd( bc%nb_in ) )
 
          do i = 1,bc%nb_in
          line_read = line_read + 1
@@ -445,6 +411,8 @@ SUBROUTINE Initial( dof0, mesh, my_friction, my_infiltration, my_porosity, my_pa
          line_read = line_read + 1
          read(10,*, err=100, end=100) j
 
+            if (allocated(bc%hyd( i )%t)) deallocate(bc%hyd( i )%t)
+            if (allocated(bc%hyd( i )%q)) deallocate(bc%hyd( i )%q)
             allocate( bc%hyd( i )%t( j ) )
             allocate( bc%hyd( i )%q( j ) )
 
@@ -469,8 +437,6 @@ SUBROUTINE Initial( dof0, mesh, my_friction, my_infiltration, my_porosity, my_pa
                   end if
 
                   if ( k == 4 .and. bc%typ(k,2) == '' ) &
-
-                  !call Stopping_Program_Sub( 'Hydrograph given and no discharg boundary is specified' )
                   write(*,*) 'BEWARE : Hydrograph given and no discharg boundary is specified'
 
                end do
@@ -484,20 +450,6 @@ SUBROUTINE Initial( dof0, mesh, my_friction, my_infiltration, my_porosity, my_pa
 
       else if ( any( bc%typ(:,1)(1:8)  ==  'discharg' ) ) then
                write(*,*) " <ERROR> no File hydrograph.txt provided and any( bc%typ(:,1)(1:8)  ==  'discharg' )"
-   !~ 	!#write(*,*) dta
-   !~       if ( dta > zerom ) then
-
-   !~          call gen_hydrograph
-   !~          write(*,*) 'File hydrograph.txt generated with provided dta and inflow_user'
-   !~          !call Stopping_Program_Sub( 'File hydrograph.txt generated with provided dta and inflow_user' )
-
-   !~       else
-   !~          call gen_hydrograph
-   !~          write(*,*) ' <WARNING> File hydrograph.txt generated with provided dta and inflow_user'
-   !~          !call Stopping_Program_Sub( 'File hydrograph.txt not provided ... (can be genetated with dta and inflow_user)' )
-
-   !~       end if
-
       end if
    else
       write(*,*) "Skipped reading hydrograph.txt : BCs already defined through wrapping."
@@ -514,7 +466,7 @@ SUBROUTINE Initial( dof0, mesh, my_friction, my_infiltration, my_porosity, my_pa
 
    !===================================================================================================================!
    !  Loading/Creating hpresc File
-   !====================================================================================================
+   !===================================================================================================================!
    filenames(8)="hpresc.txt"
    inquire( file = 'hpresc.txt' , exist = file_exist(1) )
 
@@ -536,24 +488,24 @@ SUBROUTINE Initial( dof0, mesh, my_friction, my_infiltration, my_porosity, my_pa
       read(10,*, err=100, end=100) bc%nb_out
       line_read = line_read + 1
 
+      if (allocated(bc%hpresc)) deallocate(bc%hpresc)
       allocate( bc%hpresc( bc%nb_out ) )
 
       do i = 1,bc%nb_out
-		! 3 comment lines of the file
         read(10,*, err=100, end=100)
         line_read = line_read + 1
         read(10,*, err=100, end=100)
         line_read = line_read + 1
         read(10,*, err=100, end=100)
         line_read = line_read + 1
-		! size of hpresc
         read(10,*, err=100, end=100) j
         line_read = line_read + 1
 
+         if (allocated(bc%hpresc( i )%t)) deallocate(bc%hpresc( i )%t)
+         if (allocated(bc%hpresc( i )%h)) deallocate(bc%hpresc( i )%h)
          allocate( bc%hpresc( i )%t( j ) )
          allocate( bc%hpresc( i )%h( j ) )
 
-		! read all available value
          do k = 1,j
             read(10,*, err=100, end=100) bc%hpresc( i ) %t( k ) , bc%hpresc( i )%h( k )
             line_read = line_read + 1
@@ -565,7 +517,7 @@ SUBROUTINE Initial( dof0, mesh, my_friction, my_infiltration, my_porosity, my_pa
 
 
    !===================================================================================================================!
-   !  Loading/Creating hpresc File
+   !  Loading/Creating zspresc File
    !===================================================================================================================!
 
    filenames(9)="zspresc.txt"
@@ -589,24 +541,24 @@ SUBROUTINE Initial( dof0, mesh, my_friction, my_infiltration, my_porosity, my_pa
       read(10,*, err=100, end=100) bc%nb_out
       line_read = line_read + 1
 
+      if (allocated(bc%zspresc)) deallocate(bc%zspresc)
       allocate( bc%zspresc( bc%nb_out ) )
 
       do i = 1,bc%nb_out
-		! 3 comment lines of the file
         read(10,*, err=100, end=100)
         line_read = line_read + 1
         read(10,*, err=100, end=100)
         line_read = line_read + 1
         read(10,*, err=100, end=100)
         line_read = line_read + 1
-		! size of zspresc
         read(10,*, err=100, end=100) j
         line_read = line_read + 1
 
+         if (allocated(bc%zspresc( i )%t)) deallocate(bc%zspresc( i )%t)
+         if (allocated(bc%zspresc( i )%z)) deallocate(bc%zspresc( i )%z)
          allocate( bc%zspresc( i )%t( j ) )
          allocate( bc%zspresc( i )%z( j ) )
 
-		! read all available value
          do k = 1,j
             read(10,*, err=100, end=100) bc%zspresc( i ) %t( k ) , bc%zspresc( i )%z( k )
             line_read = line_read + 1
@@ -634,7 +586,8 @@ SUBROUTINE Initial( dof0, mesh, my_friction, my_infiltration, my_porosity, my_pa
          open(10,file='rain.txt',status='old')
          line_read = 1
 
-         if (.not. allocated(bc%rain_land)) allocate(bc%rain_land(mesh%nc)) !in case rain.txt is read directly
+         if (allocated(bc%rain_land)) deallocate(bc%rain_land)
+         allocate(bc%rain_land(mesh%nc))
 
          read(10,*, err=100, end=100)
          line_read = line_read + 1
@@ -651,6 +604,7 @@ SUBROUTINE Initial( dof0, mesh, my_friction, my_infiltration, my_porosity, my_pa
          read(10,*, err=100, end=100)
          line_read = line_read + 1
 
+         if (allocated(bc%rain)) deallocate(bc%rain)
          allocate(bc%rain(bc%nb_rn))
 
          do i = 1,bc%nb_rn
@@ -669,6 +623,8 @@ SUBROUTINE Initial( dof0, mesh, my_friction, my_infiltration, my_porosity, my_pa
             read(10,*, err=100, end=100) j
             line_read = line_read + 1
 
+            if (allocated(bc%rain(i)%t)) deallocate(bc%rain(i)%t)
+            if (allocated(bc%rain(i)%q)) deallocate(bc%rain(i)%q)
             allocate( bc%rain(i)%t(j) )
             allocate( bc%rain(i)%q(j) )
 
@@ -680,55 +636,36 @@ SUBROUTINE Initial( dof0, mesh, my_friction, my_infiltration, my_porosity, my_pa
          enddo
          close(10)
       
-        ! ===================================================================================================================!
-        !     Rain condition Initialization
-        ! ===================================================================================================================!
-
          do i=1,mesh%nc
-
             do k=1,bc%nb_rn
-
                call spatial_index_fromxy(mesh, bc%rain(k)%x_min, bc%rain(k)%x_max,&
                                                bc%rain(k)%y_min, bc%rain(k)%y_max, spatial_index)
-
                if (spatial_index .ne. 0) exit
-
             enddo
-
          enddo
 
-         ! Output cell/rain attribution
          open(10,file='rain_post.dat',status='replace',form='formatted')
-
          write(10,*) '# Gnuplot DataFile Version'
          write(10,*) '# id x y rain_group'
 
-         do i=1,mesh%nc !ADD ID_CELL AFTER MERGE
-
-            write(10,'(i5,2ES15.8,i3)') i, mesh%cell(i)%grav%x    , &
-                                           mesh%cell(i)%grav%y    , &
-                                            bc%rain_land(i)
+         do i=1,mesh%nc
+            write(10,'(i5,2ES15.8,i3)') i, mesh%cell(i)%grav%x, mesh%cell(i)%grav%y, bc%rain_land(i)
          end do
 
          close(10)
 
-
       else
          mesh%cell(:)%rain = 0_ip
          write(*,*) "WARNING: Rain was not initialized from rain.txt. You need to initialize it through init_bc."
-         !  call Stopping_Program_Sub( 'File rain.txt not provided ...')
       endif
 
    end if
 #endif
 
 #ifdef USE_INFIL
-!    ===================================================================================================================!
-!     Reading infiltration parameters and localization
-!    ===================================================================================================================!
+   if (( mesh_type == 'dassflow' ) .and. ( .not. allocated(infil%land) )) then
 
-   if (( mesh_type == 'dassflow' ) .and. ( .not. allocated(infil%land) )) then ! This is skipped if infiltration_initilise was called through python earlier
-
+    if (allocated(infil%land)) deallocate(infil%land)
     allocate( infil%land( mesh%nc ) )
 
     filenames(11)="land_uses_GA.txt"
@@ -756,13 +693,17 @@ SUBROUTINE Initial( dof0, mesh, my_friction, my_infiltration, my_porosity, my_pa
         read(10,*, err=100, end=100)
         line_read = line_read + 1
 
+        if (allocated(infil%h_infil_max)) deallocate(infil%h_infil_max)
         allocate( infil%h_infil_max( infil%nland ) )
         infil%h_infil_max( : ) = 9999999._rp
-        allocate( infil%GA( infil%nland ) )
-        allocate( infil%SCS( 1 ) )
+        if (allocated(infil%GA)) deallocate(infil%GA)
+        if (allocated(infil%SCS)) deallocate(infil%SCS)
+        allocate( infil%GA ( infil%nland ) )
+        allocate( infil%SCS ( 1 ) )
         infil%SCS( 1 )%lambdacn = 0._rp
         infil%SCS( 1 )%CN = 0._rp
 
+        if (allocated(infil%coord)) deallocate(infil%coord)
         allocate (  infil%coord( 4, infil%nland )   )
 
 
@@ -780,11 +721,9 @@ SUBROUTINE Initial( dof0, mesh, my_friction, my_infiltration, my_porosity, my_pa
         line_read = line_read + 1
 
         do i = 1,infil%nland
-!                     read(10,*, err=100, end=100) infil%x_min(i), infil%x_max(i), &
-!                                infil%y_min(i), infil%y_max(i)
-                      read(10,*, err=100, end=100) infil%coord(1,i), infil%coord(2,i), &
-                                 infil%coord(3,i), infil%coord(4,i)
-                      line_read = line_read + 1
+            read(10,*, err=100, end=100) infil%coord(1,i), infil%coord(2,i), &
+                         infil%coord(3,i), infil%coord(4,i)
+            line_read = line_read + 1
         end do
 
         close(10)
@@ -809,15 +748,19 @@ SUBROUTINE Initial( dof0, mesh, my_friction, my_infiltration, my_porosity, my_pa
             read(10,*, err=100, end=100)
             line_read = line_read + 1
 
+            if (allocated(infil%h_infil_max)) deallocate(infil%h_infil_max)
             allocate( infil%h_infil_max( infil%nland ) )
             infil%h_infil_max( : ) = 9999999._rp
-            allocate( infil%SCS( infil%nland ) )
-            allocate( infil%GA( 1 ) )
+            if (allocated(infil%SCS)) deallocate(infil%SCS)
+            if (allocated(infil%GA)) deallocate(infil%GA)
+            allocate( infil%SCS ( infil%nland ) )
+            allocate( infil%GA  ( 1 ) )
 
             infil%GA( 1 )%Ks = 0._rp
             infil%GA( 1 )%DeltaTheta = 0._rp
             infil%GA( 1 )%PsiF = 0._rp
 
+            if (allocated(infil%coord)) deallocate(infil%coord)
             allocate (  infil%coord( 4, infil%nland )   )
 
 
@@ -834,9 +777,9 @@ SUBROUTINE Initial( dof0, mesh, my_friction, my_infiltration, my_porosity, my_pa
         line_read = line_read + 1
 
         do i = 1,infil%nland
-                    read(10,*, err=100, end=100) infil%coord(1,i), infil%coord(2,i), &
-                            infil%coord(3,i), infil%coord(4,i)
-                    line_read = line_read + 1
+            read(10,*, err=100, end=100) infil%coord(1,i), infil%coord(2,i), &
+                    infil%coord(3,i), infil%coord(4,i)
+            line_read = line_read + 1
         end do
 
         close(10)
@@ -847,36 +790,23 @@ SUBROUTINE Initial( dof0, mesh, my_friction, my_infiltration, my_porosity, my_pa
 
     endif
 
-    !===================================================================================================================!
-    !  Handle land parameters attribution to cells from (x,y) tiles
-    !===================================================================================================================!
-
     if ( file_exist(1) .or. file_exist(2)) then
 
        do i=1,mesh%nc
            do k=1,infil%nland
-
               call spatial_index_fromxy(mesh, infil%coord(1,k), infil%coord(2,k),&
                                               infil%coord(3,k), infil%coord(4,k), spatial_index)
-
               if (spatial_index .ne. 0) exit
-
            enddo
-!            write(*,*) i,"spatial_index INFIL",spatial_index
            infil%land(i) = spatial_index
-
        enddo
 
-        ! Output cell/infiltration attribution
         open(10,file='infil_post.dat',status='replace',form='formatted')
-
         write(10,*) '# Gnuplot DataFile Version'
         write(10,*) '# id x y infil_group'
 
-        do i=1,mesh%nc !ADD ID_CELL AFTER MERGE
-                    write(10,'(i5,2ES15.8,i3)') i, mesh%cell(i)%grav%x    , &
-                                        mesh%cell(i)%grav%y    , &
-                                        infil%land(i)
+        do i=1,mesh%nc
+            write(10,'(i5,2ES15.8,i3)') i, mesh%cell(i)%grav%x, mesh%cell(i)%grav%y, infil%land(i)
         end do
 
         close(10)
@@ -905,6 +835,9 @@ SUBROUTINE Initial( dof0, mesh, my_friction, my_infiltration, my_porosity, my_pa
        read(20,*, err=100, end=100)
        line_read = line_read + 1
 
+       if (allocated(XSshape)) deallocate(XSshape)
+       if (allocated(slope_x)) deallocate(slope_x)
+       if (allocated(slope_y)) deallocate(slope_y)
        allocate(XSshape(k))
        allocate(slope_x(k))
        allocate(slope_y(k))
@@ -919,17 +852,23 @@ SUBROUTINE Initial( dof0, mesh, my_friction, my_infiltration, my_porosity, my_pa
 
      else
 
+       if (allocated(XSshape)) deallocate(XSshape)
+       if (allocated(slope_x)) deallocate(slope_x)
+       if (allocated(slope_y)) deallocate(slope_y)
        allocate(XSshape(1))
        allocate(slope_x(1))
        allocate(slope_y(1))
        slope_x(1) = 0_ip
        slope_y(1) = 0_ip
-        write(*,*) "WARNING: you used the option for parameterized bathymetry (use_xsshp == 1), but you did not provide the parameter file (geometry_params.txt)"
+       write(*,*) "WARNING: you used the option for parameterized bathymetry (use_xsshp == 1), but you did not provide the parameter file (geometry_params.txt)"
 
      endif
 
    else
 
+    if (allocated(XSshape)) deallocate(XSshape)
+    if (allocated(slope_x)) deallocate(slope_x)
+    if (allocated(slope_y)) deallocate(slope_y)
     allocate(XSshape(1))
     allocate(slope_x(1))
     allocate(slope_y(1))
@@ -937,7 +876,6 @@ SUBROUTINE Initial( dof0, mesh, my_friction, my_infiltration, my_porosity, my_pa
     slope_y(1) = 0_ip
 
    endif
-   
    
    !===================================================================================================================!
    !  Loading rating curve
@@ -950,94 +888,95 @@ SUBROUTINE Initial( dof0, mesh, my_friction, my_infiltration, my_porosity, my_pa
    if ( file_exist(1) ) then
 
       file_nb = 14
-		open(10,file='rating_curve.txt',status='old')
+      open(10,file='rating_curve.txt',status='old')
       line_read = 1
 
-		read(10,*, err=100, end=100)
+      read(10,*, err=100, end=100)
       line_read = line_read + 1
-		read(10,*, err=100, end=100)
+      read(10,*, err=100, end=100)
       line_read = line_read + 1
-		read(10,*, err=100, end=100)
-      line_read = line_read + 1
-
-		read(10,*, err=100, end=100) bc%nb_out
+      read(10,*, err=100, end=100)
       line_read = line_read + 1
 
-		allocate( bc%rat( bc%nb_out ) )
+      read(10,*, err=100, end=100) bc%nb_out
+      line_read = line_read + 1
 
-		do i = 1,bc%nb_out
+      if (allocated(bc%rat)) deallocate(bc%rat)
+      allocate( bc%rat( bc%nb_out ) )
 
-			read(10,*, err=100, end=100)
+      do i = 1,bc%nb_out
+
+         read(10,*, err=100, end=100)
          line_read = line_read + 1
-			read(10,*, err=100, end=100)
+         read(10,*, err=100, end=100)
          line_read = line_read + 1
-			read(10,*, err=100, end=100)
-         line_read = line_read + 1
-
-			read(10,*, err=100, end=100) j , bc%rat( i )%z_rat_ref
+         read(10,*, err=100, end=100)
          line_read = line_read + 1
 
-			allocate( bc%rat( i )%h( j ) )
-			allocate( bc%rat( i )%q( j ) )
+         read(10,*, err=100, end=100) j , bc%rat( i )%z_rat_ref
+         line_read = line_read + 1
 
-			do k = 1,j
-				read(10,*, err=100, end=100) bc%rat( i )%h( k ) , bc%rat( i )%q( k )
+         if (allocated(bc%rat( i )%h)) deallocate(bc%rat( i )%h)
+         if (allocated(bc%rat( i )%q)) deallocate(bc%rat( i )%q)
+         allocate( bc%rat( i )%h( j ) )
+         allocate( bc%rat( i )%q( j ) )
+
+         do k = 1,j
+            read(10,*, err=100, end=100) bc%rat( i )%h( k ) , bc%rat( i )%q( k )
             line_read = line_read + 1
-			end do
+         end do
 
-			if ( mesh_type == 'basic' ) then
+         if ( mesh_type == 'basic' ) then
 
-				do k = 1,4
+            do k = 1,4
 
-					if ( bc%typ(k,1)(1:8)  ==  'ratcurve' ) then
+               if ( bc%typ(k,1)(1:8)  ==  'ratcurve' ) then
+                  bc%typ ( k , 2 )  =  'file'
+                  bc%grpf( k     )  =  i
+                  exit
+               end if
 
-						bc%typ ( k , 2 )  =  'file'
+               if ( k == 4 .and. bc%typ(k,2) /= 'file' ) &
+                  write(*,*) 'BEWARE : Ratcurve given and no ratcurve boundary is specified'
+            end do
 
-						bc%grpf( k     )  =  i
+         end if
 
-					exit
+      end do
 
-					end if
+      close(10)
 
-					if ( k == 4 .and. bc%typ(k,2) /= 'file' ) &
+   else if ( any( bc%typ(:,1)  ==  'ratcurve' ) ) then
 
-						!call Stopping_Program_Sub( 'Ratcurve given and no ratcurve boundary is specified' )
-                write(*,*) 'BEWARE : Ratcurve given and no ratcurve boundary is specified'
-				end do
+      call Stopping_Program_Sub( 'File ratcurve.txt not provided ...')
 
-			end if
+   else
+      if (allocated(bc%rat)) deallocate(bc%rat)
+      allocate( bc%rat( 1 ) )
+      if (allocated(bc%rat(1)%q)) deallocate(bc%rat(1)%q)
+      if (allocated(bc%rat(1)%h)) deallocate(bc%rat(1)%h)
+      allocate( bc%rat(1)%q( 1 ) )
+      allocate( bc%rat(1)%h( 1 ) )
 
-		end do
-
-		close(10)
-
-	else if ( any( bc%typ(:,1)  ==  'ratcurve' ) ) then
-
-		call Stopping_Program_Sub( 'File ratcurve.txt not provided ...')
-
-	else ! for debug inverse
-		allocate( bc%rat( 1 ) )
-		allocate( bc%rat(1)%q( 1 ) )
-		allocate( bc%rat(1)%h( 1 ) )
-
-		bc%rat(1)%q( 1 ) = 1
-		bc%rat(1)%h( 1 ) = 1
-		bc%rat(1)%z_rat_ref = 1
-		bc%rat(1)%zout = 1
-		bc%rat(1)%c1 = 1
-		bc%rat(1)%c2 = 1
-		bc%rat(1)%pow(:) = 0
-		bc%rat(1)%group = 0
-	end if
+      bc%rat(1)%q( 1 ) = 1
+      bc%rat(1)%h( 1 ) = 1
+      bc%rat(1)%z_rat_ref = 1
+      bc%rat(1)%zout = 1
+      bc%rat(1)%c1 = 1
+      bc%rat(1)%c2 = 1
+      bc%rat(1)%pow(:) = 0
+      bc%rat(1)%group = 0
+   end if
 
    !===================================================================================================================!
    !  Setting minimal condition to initialize discharg bc
    !===================================================================================================================!
 
+   if (allocated(index_bathy_min)) deallocate(index_bathy_min)
+   if (allocated(bathy_min)) deallocate(bathy_min)
+   if (allocated(bathy_min_glob)) deallocate(bathy_min_glob)
    allocate( index_bathy_min( bc%nb ) )
-
    allocate( bathy_min( bc%nb ) )
-
    allocate( bathy_min_glob( np ) )
 
    bathy_min(:)        =   hugem
@@ -1053,7 +992,6 @@ SUBROUTINE Initial( dof0, mesh, my_friction, my_infiltration, my_porosity, my_pa
          if ( bathy_cell(j) < bathy_min(i) ) then
 
             bathy_min(i) = bathy_cell(j)
-
             index_bathy_min(i) = j
 
          end if
@@ -1065,19 +1003,11 @@ SUBROUTINE Initial( dof0, mesh, my_friction, my_infiltration, my_porosity, my_pa
    do i = 1,bc%nb
 
       if ( bc%typ(i,1)(1:8) == 'discharg' ) then
-
-!          call mpi_allgather_r( bathy_min(i) , bathy_min_glob )
-
          if ( index_bathy_min(i) > 0 .and. proc == minloc( bathy_min_glob , 1 ) - 1 ) then
-
-            if ( dof0%h( index_bathy_min(i) ) == 0._rp ) then ! security : h must be strictly positive to corectly impose discharge
-
+            if ( dof0%h( index_bathy_min(i) ) == 0._rp ) then
                dof0%h( index_bathy_min(i) ) =  1.d-1
-
             end if
-
          end if
-
       end if
 
    end do
@@ -1088,6 +1018,9 @@ SUBROUTINE Initial( dof0, mesh, my_friction, my_infiltration, my_porosity, my_pa
    !  Cell Bathymetry Gradient
    !===================================================================================================================!
 
+   if (allocated(grad_z)) deallocate(grad_z)
+   if (allocated(grad_z2)) deallocate(grad_z2)
+   if (allocated(z_eq)) deallocate(z_eq)
    allocate( grad_z ( mesh%nc + mesh%ncb ) )
    allocate( grad_z2( mesh%nc + mesh%ncb ) )
    allocate( z_eq   ( mesh%nc + mesh%ncb ) )
@@ -1105,15 +1038,11 @@ SUBROUTINE Initial( dof0, mesh, my_friction, my_infiltration, my_porosity, my_pa
       call reallocate_i( SPorosity%land , mesh%nc + mesh%ncb )
 
       do i = 1,mesh%ncb
-
          SPorosity%land( mesh%nc + i ) = SPorosity%land( mesh%cellb(i)%cell )
-
       end do
 
-   !===================================================================================================================!
-   !  Cell Porosity Gradient
-   !===================================================================================================================!
-
+   if (allocated(grad_Phi)) deallocate(grad_Phi)
+   if (allocated(grad_Phi2)) deallocate(grad_Phi2)
    allocate( grad_Phi ( mesh%nc + mesh%ncb ) )
    allocate( grad_Phi2( mesh%nc + mesh%ncb ) )
 
@@ -1123,9 +1052,6 @@ SUBROUTINE Initial( dof0, mesh, my_friction, my_infiltration, my_porosity, my_pa
    endif
 
 #endif
-   !===================================================================================================================!
-   !  Set heps to be at minimum to zero machine precision
-   !===================================================================================================================!
 
    heps = heps + zerom
 
@@ -1139,16 +1065,10 @@ SUBROUTINE Initial( dof0, mesh, my_friction, my_infiltration, my_porosity, my_pa
    inquire( file = 'obs.txt' , exist = file_exist(1) )
 
    if ( file_exist(1) ) then
-      !================================================================================================================!
-      !  Opening Data File concerning Stations and Sections Recording at prescribed frequency
-      !================================================================================================================!
 
       file_nb = 15
       open(10,file='obs.txt',form='formatted',status='old')
       line_read = 1
-      !================================================================================================================!
-      !  Treating First Time Stations or Sections Data Record
-      !================================================================================================================!
 
       buffer = '' ; icod = 1
 
@@ -1156,69 +1076,40 @@ SUBROUTINE Initial( dof0, mesh, my_friction, my_infiltration, my_porosity, my_pa
                  buffer(1:17) /= 'stations_with_grp' .and. &
                  buffer(1:8) /= 'sections'          .and. &
                  buffer(1:10) /= 'stations_Q'          .and. icod >= 0 )
-
-
-
-		read(10,'(A)',iostat=icod, err=100) buffer
-      line_read = line_read + 1
-
+         read(10,'(A)',iostat=icod, err=100) buffer
+         line_read = line_read + 1
       end do
       if ( icod >= 0 ) call read_obs_file(line_read)
-		!================================================================================================================!
-		!  Treating Second Time Stations or Sections Data Record
-		!================================================================================================================!
 
-		buffer = '' ; icod = 1
-
+      buffer = '' ; icod = 1
       do while ( buffer(1:8) /= 'stations'          .and. &
                  buffer(1:17) /= 'stations_with_grp' .and. &
                  buffer(1:8) /= 'sections'          .and.&
                  buffer(1:10) /= 'stations_Q'          .and. icod >= 0 )
+         read(10,'(A)',iostat=icod, err=100) buffer
+         line_read = line_read + 1
+      end do
+      if ( icod >= 0 ) call read_obs_file(line_read)
 
-		read(10,'(A)',iostat=icod, err=100) buffer
-      line_read = line_read + 1
-
-! 		write(*,*) buffer
-
-		end do
-
-		if ( icod >= 0 ) call read_obs_file(line_read)
-		!================================================================================================================!
-		!  Treating Thrid Time Stations or Sections Data Record
-		!================================================================================================================!
-
-		buffer = '' ; icod = 1
-
+      buffer = '' ; icod = 1
       do while ( buffer(1:8) /= 'stations'          .and. &
                 buffer(1:17) /= 'stations_with_grp' .and. &
                  buffer(1:8) /= 'sections'          .and.&
                  buffer(1:10) /= 'stations_Q'          .and. icod >= 0 )
+         read(10,'(A)',iostat=icod, err=100) buffer
+         line_read = line_read + 1
+      end do
+      if ( icod >= 0 ) call read_obs_file(line_read)
 
-		 read(10,'(A)',iostat=icod, err=100) buffer
-       line_read = line_read + 1
-
-! 		write(*,*) buffer
-		end do
-
-		if ( icod >= 0 ) call read_obs_file(line_read)
-
-
-		!================================================================================================================!
-		!  Closing Data File concerning Stations and Sections Recording at prescribed frequency
-		!================================================================================================================!
-
-		close(10)
-
+      close(10)
 
     elseif ( w_obs == 1 .and. .not. file_exist(1) ) then
-
- 		call Stopping_Program_Sub( 'No obs.txt is provided ') ! to add f90wrap abbort
-
+ 		call Stopping_Program_Sub( 'No obs.txt is provided ')
    end if
 
-!    ===================================================================================================================!
-!     Reading param_obs.txt
-!    ===================================================================================================================!
+   !===================================================================================================================!
+   !  Reading param_obs.txt
+   !===================================================================================================================!
    filenames(16)="param_obs.txt"
    inquire( file = 'param_obs.txt' , exist = file_exist(1) )
 
@@ -1238,40 +1129,30 @@ SUBROUTINE Initial( dof0, mesh, my_friction, my_infiltration, my_porosity, my_pa
 
    endif
 
-
    !===================================================================================================================!
    !  Array dt obs
    !===================================================================================================================!
 
    if (( w_obs == 1 ) .and. (( use_Zobs == 1 ) .or. ( use_UVobs == 1 )))then
-
-
      do iobs = 1,size(station)
-
         station( iobs )%nb_dt = int( ( ts - station(iobs)%dt_offset ) / station( iobs )%dt ) + 1_ip
 
+        if (allocated(station( iobs )%dt_obs)) deallocate(station( iobs )%dt_obs)
         allocate( station( iobs )%dt_obs( station( iobs )%nb_dt ) )
 
         station( iobs )%dt_obs( 1 ) = station( iobs )%dt_offset
 
         do i = 2, station( iobs )%nb_dt
-
-          station( iobs )%dt_obs( i ) = station( iobs )%dt_obs( i - 1 ) + station( iobs )%dt ! Create array of observation time ( offset + repetivity satellite)
-
+          station( iobs )%dt_obs( i ) = station( iobs )%dt_obs( i - 1 ) + station( iobs )%dt
         end do
 
         station( iobs )%ind_t = 1_ip
-
     enddo
-
   end if
 
    !===================================================================================================================!
    !  Initialize obs
    !===================================================================================================================!
-
-   ! Allocate and initialize innovation vector for WSE observations
-   ! innovW variable is unused
 
    if (( use_obs == 1 ) .and. ( use_Zobs == 1 )) then
 
@@ -1280,30 +1161,25 @@ SUBROUTINE Initial( dof0, mesh, my_friction, my_infiltration, my_porosity, my_pa
       if (allocated( innovation )) deallocate( innovation )
       if (allocated( innovW ))     deallocate( innovW )
 
-	  allocate( innovation ( size( station ) ) )
-	  allocate( innovW (     size( station ) ) )
+      allocate( innovation ( size( station ) ) )
+      allocate( innovW (     size( station ) ) )
 
       do iobs = 1,size( station )
 
          innovation ( iobs )%nb_dt  =  size( station( iobs )%t(:) )
-		 innovW (     iobs )%nb_dt  =  size( station( iobs )%t(:) )
+         innovW (     iobs )%nb_dt  =  size( station( iobs )%t(:) )
 
          innovation ( iobs )%nb_dx  =  1
          innovW (     iobs )%nb_dx  =  1
 
-
-		if ( allocated(innovation ( iobs )%diff) ) then
-				write(*,*) "Already allocated innovation ( iobs )%diff"
-		else
-				allocate( innovation ( iobs )%diff( innovation( iobs )%nb_dt * &
-                                            innovation( iobs )%nb_dx ) )
-				allocate( innovW(      iobs )%diff( innovW( iobs )%nb_dt * &
-                                            innovW(     iobs )%nb_dx ) )
-		end if
+         if ( allocated(innovation ( iobs )%diff) ) deallocate(innovation ( iobs )%diff)
+         if ( allocated(innovW( iobs )%diff) ) deallocate(innovW( iobs )%diff)
+         
+         allocate( innovation ( iobs )%diff( innovation( iobs )%nb_dt * innovation( iobs )%nb_dx ) )
+         allocate( innovW(      iobs )%diff( innovW( iobs )%nb_dt * innovW(     iobs )%nb_dx ) )
 
          innovation ( iobs )%diff(:)  =  0._rp
          innovW(      iobs )%diff(:)  =  0._rp
-
 
       end do
 
@@ -1314,30 +1190,25 @@ SUBROUTINE Initial( dof0, mesh, my_friction, my_infiltration, my_porosity, my_pa
       allocate( innovation( 1 ) )
       allocate( innovW(     1 ) )
 
- endif
+   endif
 
-  ! Allocate and initialize innovation vector for velocity observations
   if (( use_obs == 1 ) .and. ( use_UVobs == 1 )) then
 
       if ( use_Zobs == 0 ) call read_stations()
 
       if (allocated( innovUV )) deallocate( innovUV )
 
-	  allocate( innovUV( size( station ) ) )
+      allocate( innovUV( size( station ) ) )
 
       do iobs = 1,size( station )
 
-		 innovUV( iobs )%nb_dt  =  size( station( iobs )%t(:) )
+         innovUV( iobs )%nb_dt  =  size( station( iobs )%t(:) )
          innovUV( iobs )%nb_dx  =  1
 
-		if (allocated ( innovUV ( iobs )%diff ) ) then
-				write(*,*) "Already allocated innovUV ( iobs )%diff"
-		else
-                allocate( innovUV( iobs )%diff( innovUV( iobs )%nb_dt * &
-                                                innovUV( iobs )%nb_dx ) )
-		end if
+         if (allocated ( innovUV ( iobs )%diff ) ) deallocate(innovUV ( iobs )%diff)
+         allocate( innovUV( iobs )%diff( innovUV( iobs )%nb_dt * innovUV( iobs )%nb_dx ) )
 
-        innovUV( iobs )%diff(:)  =  0._rp
+         innovUV( iobs )%diff(:)  =  0._rp
 
       end do
 
@@ -1346,29 +1217,26 @@ SUBROUTINE Initial( dof0, mesh, my_friction, my_infiltration, my_porosity, my_pa
       if ( allocated( innovUV ) ) deallocate( innovUV )
       allocate( innovUV( 1 ) )
 
- endif
+   endif
 
-   ! Allocate and initialize innovation vector for flow observations
-   ! Either use_Qobs or usse_Qobs_gr4 can be used, not both. This should correspond to most inverse setups.
    if (( use_obs == 1 ) .and. ((use_Qobs == 1) .or. (use_Qobs_gr4 == 1))) then
 
       call read_stationsQ()
 
       if ( allocated( innovQ ) ) deallocate( innovQ )
 
-      allocate( innovQ( size( stationQ ) * 2 ) ) ! The latter half of the innovQ vector is used only with use_NSE = 1.
+      allocate( innovQ( size( stationQ ) * 2 ) )
 
       do iobs = 1,size( stationQ )
 
          innovQ( iobs )%nb_dt  =  stationQ( iobs )%nb_dt
          innovQ( iobs )%nb_dx  =  1
 
-         if (allocated ( innovQ ( iobs )%diff ) ) then
-				write(*,*) "Already allocated innovQ ( iobs )%diff"
-		 else
-                allocate( innovQ( iobs                    )%diff( innovQ( iobs )%nb_dt ))
-                allocate( innovQ( iobs + size( stationQ ) )%diff( innovQ( iobs )%nb_dt ))
-         endif
+         if (allocated ( innovQ ( iobs )%diff ) ) deallocate(innovQ ( iobs )%diff)
+         if (allocated ( innovQ ( iobs + size( stationQ ) )%diff ) ) deallocate(innovQ ( iobs + size( stationQ ) )%diff)
+
+         allocate( innovQ( iobs                    )%diff( innovQ( iobs )%nb_dt ))
+         allocate( innovQ( iobs + size( stationQ ) )%diff( innovQ( iobs )%nb_dt ))
 
          innovQ( iobs )%diff(:)  =  0._rp
 
@@ -1380,7 +1248,6 @@ SUBROUTINE Initial( dof0, mesh, my_friction, my_infiltration, my_porosity, my_pa
       allocate( innovQ( 1 ) )
 
    end if
-
 
    time(:) = 0._rp
 
@@ -1395,45 +1262,19 @@ SUBROUTINE Initial( dof0, mesh, my_friction, my_infiltration, my_porosity, my_pa
        close(10)
 CONTAINS
 
-
-!**********************************************************************************************************************!
-!**********************************************************************************************************************!
-!
-!  Reading Stations or Sections informations in obs.txt file and Creating associated structure
-!
-!**********************************************************************************************************************!
-!**********************************************************************************************************************!
-
-
    SUBROUTINE read_obs_file(line_read)
 
       implicit none
 
-      !================================================================================================================!
-      !  Local Variables
-      !================================================================================================================!
-
       type( vec2d )  ::  pt_temp(2)
-
       real(rp)  ::  length
-
       integer(ip)  ::  nb_rec , nb_pt , pt , search_cell_inc_point , etq , cell
-
-      ! read line number 
       integer(ip), intent(out)  ::  line_read
       integer(ip)  ::  line_station
-
       logical  ::  point_in_cell
-
       character(len=8)  ::  typ
-
-      ! Name of obs file used
       character(len=20)  ::  obs_file  
       obs_file = "obs.txt"
-
-      !================================================================================================================!
-      !  Beginning Treatment of File 'obs.txt'
-      !================================================================================================================!
       
       backspace 10
       line_read = line_read - 1
@@ -1443,25 +1284,14 @@ CONTAINS
 
       select case( trim(buffer) )
 
-         !=============================================================================================================!
-         !  Stations at One Point Case
-         !=============================================================================================================!
-
-		case( 'stations' )
+         case( 'stations' )
 
             call alloc_or_realloc_station( station , nb_obs + nb_rec )
 
             do iobs = nb_obs+1 , nb_obs+nb_rec
 
-               !=======================================================================================================!
-               !  Allocate Point Coordinate (only one in this case)
-               !=======================================================================================================!
-
+               if (allocated(station( iobs )%pt)) deallocate(station( iobs )%pt)
                allocate( station( iobs )%pt(1) )
-
-               !=======================================================================================================!
-               !  Reading Stations Informations in 'obs.txt' File
-               !=======================================================================================================!
 
                read(10,*, err=100, end=100) station( iobs )%pt(1)%coord%x , &
                           station( iobs )%pt(1)%coord%y , &
@@ -1469,37 +1299,20 @@ CONTAINS
                           station( iobs )%weight
                line_read = line_read + 1
 
-               !=======================================================================================================!
-               !  Searching Cells for Stations
-               !=======================================================================================================!
-
                station( iobs )%pt(1)%cell = search_cell_inc_point( mesh , station( iobs )%pt(1)%coord )
 
-               !=======================================================================================================!
-               !  Writing Ouput Files to Visualize Stations
-               !=======================================================================================================!
-
-!                write(buffer,'(A,I4.4)') 'res/obs/pos_station_', iobs
-                 if ( proc == 0 ) call system('mkdir -p res/obs')
-!                call write_station_pos_in_file( buffer , station( iobs )%pt(1)%coord )
+               if ( proc == 0 ) call system('mkdir -p res/obs')
 
             end do
 
-         case( 'stations_Q' ) !Currently, stations are linked to a boundary condition index. Thus, (x,y) data defined below from obs.txt is not used.
+         case( 'stations_Q' )
 
           call alloc_or_realloc_stationQ( stationQ , nb_rec )
 
           do iobs = 1 , nb_rec
 
-               !=======================================================================================================!
-               !  Allocate Point Coordinate (only one in this case)
-               !=======================================================================================================!
-
+               if (allocated(stationQ( iobs )%pt)) deallocate(stationQ( iobs )%pt)
                allocate( stationQ( iobs )%pt(1) )
-
-               !=======================================================================================================!
-               !  Reading Statiostations_Qns Informations in 'obs.txt' File
-               !=======================================================================================================!
 
                read(10,*, err=100, end=100) stationQ( iobs )%pt(1)%coord%x , &
                           stationQ( iobs )%pt(1)%coord%y , &
@@ -1507,36 +1320,18 @@ CONTAINS
                           stationQ( iobs )%weight
                line_read = line_read + 1
 
-               !=======================================================================================================!
-               !  Searching Cells for Stations
-               !=======================================================================================================!
-
                stationQ( iobs )%pt(1)%cell = search_cell_inc_point( mesh , stationQ( iobs )%pt(1)%coord )
 
-               !=======================================================================================================!
-               !  Writing Ouput Files to Visualize Stations
-               !=======================================================================================================!
-
                write(buffer,'(A,I4.4)') 'res/obs/pos_stationQ_', iobs
-
                call write_station_pos_in_file( buffer , stationQ( iobs )%pt(1)%coord )
 
           end do
-
-
-         !=============================================================================================================!
-         !  Stations with a Group of Points Case
-         !=============================================================================================================!
 
          case( 'stations_with_grp' )
 
             call alloc_or_realloc_station( station , nb_obs + nb_rec )
 
             do iobs = nb_obs+1 , nb_obs+nb_rec
-
-               !=======================================================================================================!
-               !  Reading Stations Informations in 'obs.txt' File
-               !=======================================================================================================!
 
                read(10,*, err=100, end=100) etq , station( nb_obs + etq )%dt , station( nb_obs + etq )%weight
                line_read = line_read + 1
@@ -1545,6 +1340,7 @@ CONTAINS
 
                nb_pt = count_lines( buffer ) - 1
 
+               if (allocated(station( iobs )%pt)) deallocate(station( iobs )%pt)
                allocate( station( iobs )%pt( nb_pt ) )
 
                open(20,file=buffer,status='old',form='formatted')
@@ -1555,17 +1351,10 @@ CONTAINS
 
                do pt = 1,nb_pt
 
-                  !====================================================================================================!
-                  !  Reading Stations Informations in 'station_grp_xxxx.txt' File
-                  !====================================================================================================!
-
                   if      ( trim(typ) == 'points' ) then
                      read(20,*, err=101, end=101) station( iobs )%pt( pt )%coord%x , &
                                 station( iobs )%pt( pt )%coord%y
                      line_station = line_station + 1
-                     !=================================================================================================!
-                     !  Searching Cells for Stations
-                     !=================================================================================================!
 
                      station( iobs )%pt( pt )%cell = search_cell_inc_point( mesh , station( iobs )%pt( pt )%coord )
 
@@ -1578,34 +1367,18 @@ CONTAINS
                      station( iobs )%pt( pt )%coord  =  mesh%cell( station( iobs )%pt( pt )%cell )%grav
 
                      if ( part( cell ) == proc ) then
-
                         station( iobs )%pt( pt )%cell = mesh%inv_swap_index( cell )
-! write(*,*) " line commented temporarily ! station( iobs )%pt( pt )%cell = mesh%inv_swap_index( cell ) "
-
                         station( iobs )%pt( pt )%coord  =  mesh%cell( station( iobs )%pt( pt )%cell )%grav
-
                      else
-
                         station( iobs )%pt( pt )%cell = -1
-
                      end if
 
                      call mpi_bcast_r( station( iobs )%pt( pt )%coord%x , part( cell ) )
                      call mpi_bcast_r( station( iobs )%pt( pt )%coord%y , part( cell ) )
 
                   else
-
                      call Stopping_Program_Sub( 'One station_grp_xxxx.txt file has a wrong header (points or indexes)' )
-
                   end if
-
-                  !====================================================================================================!
-                  !  Writing Ouput Files to Visualize Stations
-                  !====================================================================================================!
-
-!                   write(buffer,'(A,I4.4,A,I4.4)') 'res/obs/pos_station_', iobs , '_' , pt
-
-!                   call write_station_pos_in_file( buffer , station( iobs )%pt( pt )%coord )
 
                end do
 
@@ -1613,19 +1386,12 @@ CONTAINS
 
             end do
 
-         !=============================================================================================================!
-         !  Sections Case
-         !=============================================================================================================!
-
          case( 'sections' )
 
+            if (allocated(section)) deallocate(section)
             allocate( section( nb_rec ) )
 
             do iobs = 1,nb_rec
-
-               !====================================================================================================!
-               !  Reading Sections Informations in 'obs.txt' File
-               !====================================================================================================!
 
                read(10,*, err=100, end=100) pt_temp(1)%x , &
                           pt_temp(1)%y , &
@@ -1634,17 +1400,14 @@ CONTAINS
                           nb_pt , &
                           section( iobs )%dt
                line_read = line_read + 1
-               !====================================================================================================!
-               !  Calculating Sections points and normal
-               !====================================================================================================!
 
+               if (allocated(section( iobs )%pt)) deallocate(section( iobs )%pt)
                allocate( section( iobs )%pt( nb_pt ) )
 
                section( iobs )%pt( 1     )%coord  =  pt_temp(1)
                section( iobs )%pt( nb_pt )%coord  =  pt_temp(2)
 
                do pt = 2,nb_pt-1
-
                   section( iobs )%pt( pt )%coord%x  =  section( iobs )%pt( 1     )%coord%x + real( pt - 1 , rp ) * &
                                                      ( section( iobs )%pt( nb_pt )%coord%x - &
                                                        section( iobs )%pt( 1     )%coord%x ) / real( nb_pt-1 , rp )
@@ -1652,7 +1415,6 @@ CONTAINS
                   section( iobs )%pt( pt )%coord%y  =  section( iobs )%pt( 1     )%coord%y + real( pt - 1 , rp ) * &
                                                      ( section( iobs )%pt( nb_pt )%coord%y - &
                                                        section( iobs )%pt( 1     )%coord%y ) / real( nb_pt-1 , rp )
-
                end do
 
                length  =  sqrt( ( pt_temp(2)%x - pt_temp(1)%x )**2 + &
@@ -1663,14 +1425,8 @@ CONTAINS
 
                section( iobs )%dx  =  length / real( nb_pt - 1 , rp )
 
-              !====================================================================================================!
-               !  Searching Cells for all points in Sections
-               !====================================================================================================!
-
                do pt = 1,nb_pt
-
                   section( iobs )%pt( pt )%cell = search_cell_inc_point( mesh , section( iobs )%pt( pt )%coord )
-
                end do
 
             end do
@@ -1681,7 +1437,6 @@ CONTAINS
       
       return
    
-      
    100 write(err_msg, '(3A, I4)') "ERROR in file ", trim(obs_file)," at line ", line_read
        close(10)
        call f90wrap_abort(err_msg)
@@ -1691,196 +1446,90 @@ CONTAINS
 
    END SUBROUTINE read_obs_file
 
-
-!**********************************************************************************************************************!
-!**********************************************************************************************************************!
-!
-!  Generating an hydrograph.txt file using provided inflow_user (in m_user_data.f90) and dta (in input.txt)
-!
-!**********************************************************************************************************************!
-!**********************************************************************************************************************!
-
-
    SUBROUTINE write_station_pos_in_file( file_name , coord )
 
       character(len=*), intent(in)  ::  file_name
-
       type( vec2d ), intent(in)  ::  coord
 
       if ( proc == 0 ) then
-
          buffer = file_name_ext( file_name, 'tecplot' )
-
          call system('mkdir -p res/obs')
-
          open(100,file=buffer,status='replace',form='formatted')
-
          write(100,'(A)') 'TITLE = "DassFlow Station Position"'
          write(100,'(A)') 'VARIABLES = "x","y"'
          write(100,'(2ES15.7)') coord%x , coord%y
-
          close(100)
-
       end if
 
    END SUBROUTINE write_station_pos_in_file
 
-
-!**********************************************************************************************************************!
-!**********************************************************************************************************************!
-!
-!  Generating an hydrograph.txt file using provided inflow_user (in m_user_data.f90) and dta (in input.txt)
-!
-!**********************************************************************************************************************!
-!**********************************************************************************************************************!
-
-
-!~    SUBROUTINE gen_hydrograph
-
-!~       implicit none
-
-!~       if ( proc  == 0 ) then
-
-!~          allocate( bc%hyd( 1 ) )
-
-!~         j = 1
-
-!~          tc = 0._rp
-
-!~          do while ( tc < ts )
-
-!~            j = j + 1
-
-!~             tc = tc + dta
-
-!~          end do
-
-!~          allocate( bc%hyd( 1 )%t( j ) )
-!~          allocate( bc%hyd( 1 )%q( j ) )
-
-!~          i = 1
-
-!~          tc = 0._rp
-
-!~          do while ( tc < ts )
-
-!~             bc%hyd( 1 )%t( i )  =  tc
-!~             bc%hyd( 1 )%q( i )  =  inflow_user( tc , 0._rp , 0._rp )
-
-!~             tc = tc + dta
-
-!~             i = i + 1
-
-!~          end do
-
-!~          bc%hyd( 1 )%t( i )  =  ts
-!~          bc%hyd( 1 )%q( i )  =  inflow_user( ts , 0._rp , 0._rp )
-
-!~          open(10,file='hydrograph.txt',status='replace')
-
-!~          write(10,'(A)') '!===============================================!'
-!~          write(10,'(A)') '!  Number of hydrograph'
-!~          write(10,'(A)') '!===============================================!'
-
-!~         write(10,'(I1)') 1
-
-!~          write(10,'(A)') '!===============================================!'
-!~          write(10,'(A)') '!  Hydrograph'
-!~          write(10,'(A)') '!===============================================!'
-
-!~          write(10,'(I10)') j
-
-!~          do i = 1,j
-
-!~            write(10,'(2ES15.7)') bc%hyd( 1 )%t( i ) , bc%hyd( 1 )%q( i )
-
-!~          end do
-
-!~          close(10)
-
-!~       end if
-
-!~    END SUBROUTINE gen_hydrograph
-
-
-
-
-
-! use variable my_friction (wrapped varible)
-! to set up fortran variables (manning, manning_beta, land)
-
 SUBROUTINE my_friction_2_fortran(my_friction)
 
 implicit none
-
 type( friction_data ), intent(in   )  ::  my_friction
 
 nland = my_friction%nland
 
-
-! allocate( land( size( my_friction%land ) ) )
+if (allocated(manning)) deallocate(manning)
+if (allocated(manning_beta)) deallocate(manning_beta)
 allocate( manning( size ( my_friction%manning ) ) )
 allocate( manning_beta( size ( my_friction%manning_beta ) ) )
 
-! loop on all cells to define patch correspondance
 do i = 1,size(my_friction%land)
    land( i )  =  my_friction%land( i )
 end do
 
-! define values for each patch
 do i = 1,nland
    manning(i) = my_friction%manning(i)
    manning_beta(i) = my_friction%manning_beta(i)
 end do
 
 END SUBROUTINE my_friction_2_fortran
-!
-!
-!
-!
-! use variable my_infiltration (wrapped varible)
-! to set up fortran variables (infil)
+
 SUBROUTINE my_infiltration_2_fortran(my_infiltration)
 
 implicit none
-
    type( infiltration_data ), intent(in   )  ::  my_infiltration
 
    infil%nland = my_infiltration%nland
 
    if( infil%nland  > 0) then
 
+      if (allocated(infil%land)) deallocate(infil%land)
+      if (allocated(infil%h_infil_max)) deallocate(infil%h_infil_max)
       allocate( infil%land( size( my_infiltration%land ) ) )
       allocate( infil%h_infil_max( size( my_infiltration%land ) ) )
 
       if (bc_infil == 1) then
 
+        if (allocated(infil%GA)) deallocate(infil%GA)
         allocate( infil%GA ( size(my_infiltration%GA) ) )
 
         do i = 1, size(my_infiltration%GA)
           infil%GA(i)  = my_infiltration%GA(i)
         enddo
 
+        if (allocated(infil%SCS)) deallocate(infil%SCS)
         allocate( infil%SCS ( 1 ) )
         infil%SCS  ( 1 )%lambdacn = 0._rp
         infil%SCS  ( 1 )%CN = 0._rp
 
       elseif (bc_infil == 2) then
 
+        if (allocated(infil%SCS)) deallocate(infil%SCS)
         allocate( infil%SCS ( infil%nland ) )
 
         do i = 1, size(my_infiltration%SCS)
           infil%SCS(i) = my_infiltration%SCS(i)
         enddo
 
+        if (allocated(infil%GA)) deallocate(infil%GA)
         allocate( infil%GA  ( 1 ) )
         infil%GA  ( 1 )%Ks = 0._rp
         infil%GA  ( 1 )%DeltaTheta = 0._rp
         infil%GA  ( 1 )%PsiF = 0._rp
 
       endif
-
-!       allocate( infil%coord ( 4, infil%nland ))
 
       do i = 1, size(my_infiltration%land )
           infil%land( i )  =  my_infiltration%land( i )
@@ -1889,31 +1538,22 @@ implicit none
       do i = 1, size(my_infiltration%h_infil_max )
           infil%h_infil_max( i )  =  my_infiltration%h_infil_max( i )
       end do
-
-      !define values for each patch
-!       do i = 1, infil%nland
-!         infil%coord(1,i) = my_infiltration%coord(1,i)
-!         infil%coord(2,i) = my_infiltration%coord(2,i)
-!         infil%coord(3,i) = my_infiltration%coord(3,i)
-!         infil%coord(4,i) = my_infiltration%coord(4,i)
-!       end do
    endif
 
 END SUBROUTINE my_infiltration_2_fortran
 
-
-! use variable my_porosity (wrapped variable)
-! to set up fortran variables (SPorosity%Phi, land)
-
 SUBROUTINE my_porosity_2_fortran(my_porosity)
 
 implicit none
-   
 type( porosity_data ), intent(in   )  ::  my_porosity
 
-!< Single Porosity
-
 SPorosity%nland = my_porosity%nland
+if (allocated(SPorosity%land)) deallocate(SPorosity%land)
+if (allocated(SPorosity%Phi)) deallocate(SPorosity%Phi)
+if (allocated(SPorosity%a)) deallocate(SPorosity%a)
+if (allocated(SPorosity%gamma)) deallocate(SPorosity%gamma)
+if (allocated(SPorosity%hbanks)) deallocate(SPorosity%hbanks)
+if (allocated(SPorosity%width)) deallocate(SPorosity%width)
 allocate( SPorosity%land( size( my_porosity%land ) ) )
 allocate( SPorosity%Phi ( size( my_porosity%Phi ) ) )
 allocate( SPorosity%a ( size( my_porosity%a ) ) )
@@ -1921,132 +1561,27 @@ allocate( SPorosity%gamma ( size( my_porosity%gamma ) ) )
 allocate( SPorosity%hbanks ( size( my_porosity%hbanks ) ) )
 allocate( SPorosity%width ( size( my_porosity%width ) ) )
 
-! loop on all cells to define patch correspondance
 do i = 1,size(my_porosity%land)
    SPorosity%land( i )  =  my_porosity%land( i )
 end do
    
-! define values for each patch
 do i = 1,SPorosity%nland
-   SPorosity%Phi( i ) = 1 !my_porosity%Phi( i )
-   !SPorosity%a( i ) = my_porosity%a( i )
+   SPorosity%Phi( i ) = 1
    SPorosity%gamma( i ) = my_porosity%gamma( i )
    SPorosity%hbanks( i ) = my_porosity%hbanks( i )
-   !SPorosity%width( i ) = my_porosity%width ( i )
 end do
 
-!< Integral Porosity
-
-! IPorosity%nland = my_porosity%nland
-!
-! allocate( IPorosity%land ( mesh%nc ) )
-! allocate( IPorosity%PhiW ( IPorosity%nland ) )
-! allocate( IPorosity%PhiG ( IPorosity%nland ) )
-!
-! do i = 1,mesh%nc
-!    IPorosity%land(i) = my_porosity%land(i)
-! end do
-!
-! do i = 1,IPorosity%nland
-!    IPorosity%PhiW(i) = my_porosity%PhiW(i)
-! end do
-!
-! do i = 1,IPorosity%nland
-!    IPorosity%PhiG(i) = my_porosity%PhiG(i)
-! end do
-
 END SUBROUTINE my_porosity_2_fortran
-
-
-
-! use variable param_model%bathy_cell (wrapped varible)
-! to set up fortran variables (bathy_cell)
-
-SUBROUTINE my_bathy_2_fortran() !(my_param_model)
-
-implicit none
-
-!    type( param_model ), intent(in   )  ::  my_param_model
-
-   ! bathy cell allocated in build_mesh()
-!      bathy_cell(:) = my_param_model%bathy_cell(:)
-
-
-
-    !===== previously in subroutine
-
-
-
-!#write(*,*) "mesh_type in Initial() = ", mesh_type
-!#write(*,*) "Bathymetry Initialization"
-!~    if ( mesh_type == 'basic' .or. mesh_type == 'gmsh' ) then
-!~ 		write(*,*) "mesh_type basic or gmsh"
-!~     if ( .not. allocated( bathy_cell ) ) then
-!~        !===================================================================================================================!
-!~ !#		write(*,*) ".not. allocated( bathy_cell ) "
-!~ 		allocate( bathy_cell( mesh%nc + mesh%ncb ) )
-!~     end if
-
-!~ !		write(*,*) "z cells "
-!~       do i = 1,mesh%nc
-!~          bathy_cell(i)  =  bathy_user( mesh%cell(i)%grav%x , mesh%cell(i)%grav%y )
-
-!~       end do
-
-
-
-!~ !#		write(*,*) "cal mpi stuff "
-!~       call com_var_r( bathy_cell , mesh )
-
-!~ !#		write(*,*) "z ghost cells "
-!~       do ie = 1,mesh%neb
-
-!~          i = mesh%edge( mesh%edgeb(ie)%ind )%cell(2)
-!~          j = mesh%edge( mesh%edgeb(ie)%ind )%cell(1)
-
-!~          bathy_cell(i)  =  bathy_user( mesh%cellb(ie)%grav%x , mesh%cellb(ie)%grav%y )
-
-!~       end do
-
-!~    else if ( mesh_type == 'dassflow' ) then
-!#		write(*,*) "mesh_type dassflow"
-
-!---------------------- TOADD --------------------------
-
-! my_bathy_to_fortran
-
-
-
-
-
-!~    end if
-!~ ! #  		write(*,*) "write"!
-!~ !#write(*,*) size(bathy_cell), i, j, ie, mesh%edgeb(ie)%ind
-
-!     do ie = 1,mesh%neb
-!
-!        i = mesh%edge( mesh%edgeb(ie)%ind )%cell(2)
-!        j = mesh%edge( mesh%edgeb(ie)%ind )%cell(1)
-!
-! !       if ( mesh%edgeb(ie)%typlim == 'wall' ) print*, size(bathy_cell),i,j,ie,mesh%edgeb(ie)%ind
-!       if ( mesh%edgeb(ie)%typlim == 'wall' ) bathy_cell(i)  =  bathy_cell(j)
-!
-!     end do
-
-END SUBROUTINE my_bathy_2_fortran
 
 SUBROUTINE my_phys_desc_2_fortran(my_phys_desc)
 
 implicit none
-
    type( input_data ), intent(in   )  ::  my_phys_desc
-!
+
+     if (allocated(phys_desc%soil)) deallocate(phys_desc%soil)
+     if (allocated(phys_desc%soil_land)) deallocate(phys_desc%soil_land)
      allocate( phys_desc%soil( size(my_phys_desc%soil) ) )
      allocate( phys_desc%soil_land( size(my_phys_desc%soil_land) ) )
-
-!      allocate( phys_desc%surf( size(my_phys_desc%surf) ) )
-!      allocate( phys_desc%structures( size(my_phys_desc%structures) ) )
-
 
       do i = 1,size(my_phys_desc%soil)
           phys_desc%soil(i)%clay = my_phys_desc%soil(i)%clay
@@ -2057,7 +1592,8 @@ implicit none
       phys_desc%soil_land(:) = my_phys_desc%soil_land(:)
       
       if (use_ptf == 1) then
-      
+        if (allocated(PTF)) deallocate(PTF)
+        if (allocated(phys_desc%ptf_land)) deallocate(phys_desc%ptf_land)
         allocate( PTF( size(my_phys_desc%ptf) ) )
         allocate( phys_desc%ptf_land( size(my_phys_desc%ptf_land) ) )
         
@@ -2067,36 +1603,23 @@ implicit none
         
         phys_desc%ptf_nland = my_phys_desc%ptf_nland
         phys_desc%ptf_land(:) = my_phys_desc%ptf_land(:)
-      
       endif
-      
-!       do i = 1,size(my_phys_desc%surf)
-!       write(*,*) i
-!           phys_desc%surf(i)%imperm = my_phys_desc%surf(i)%imperm
-!           phys_desc%surf(i)%Dmax   = my_phys_desc%surf(i)%Dmax
-!       enddo
-!       do i = 1,size(my_phys_desc%structures)
-!       write(*,*) i
-!           phys_desc%structures(i)%s_type = my_phys_desc%structures(i)%s_type
-!           phys_desc%structures(i)%true_x = my_phys_desc%structures(i)%true_x
-!           phys_desc%structures(i)%true_y = my_phys_desc%structures(i)%true_y
-!           phys_desc%structures(i)%name   = my_phys_desc%structures(i)%name
-!       end do
 
 END SUBROUTINE my_phys_desc_2_fortran
 
 SUBROUTINE my_bc_2_fortran(my_bc)
 
     implicit none
-
     type( bcs ), intent(in   )  ::  my_bc
 
-write(*,*) "Calling my_bc_2_fortran"
     if (allocated(my_bc%rain)) then
+      if (allocated(bc%rain)) deallocate(bc%rain)
       allocate(bc%rain(my_bc%nb_rn))
       bc%nb_rn = my_bc%nb_rn
 
       do i = 1, my_bc%nb_rn
+        if (allocated(bc%rain(i)%t)) deallocate(bc%rain(i)%t)
+        if (allocated(bc%rain(i)%q)) deallocate(bc%rain(i)%q)
         allocate(bc%rain(i)%t(my_bc%nb_rn_t))
         allocate(bc%rain(i)%q(my_bc%nb_rn_t))
         bc%rain(i)%t(:) = my_bc%rain(i)%t(:)
@@ -2107,16 +1630,20 @@ write(*,*) "Calling my_bc_2_fortran"
         bc%rain(i)%y_max = my_bc%rain(i)%y_max
         bc%rain(i)%tile_index = my_bc%rain(i)%tile_index
         bc%rain(i)%cumul = my_bc%rain(i)%cumul
-        bc%rain(i)%qin = 0._rp !my_bc%rain(i)%qin
+        bc%rain(i)%qin = 0._rp
       enddo
 
+      if (allocated(bc%rain_land)) deallocate(bc%rain_land)
       allocate(bc%rain_land(size(my_bc%rain_land)))
 
       do i = 1,size(my_bc%rain_land)
         bc%rain_land(i) = my_bc%rain_land(i)
       enddo
    elseif (.not. allocated(bc%rain)) then
+        if (allocated(bc%rain)) deallocate(bc%rain)
         allocate( bc%rain(1) )
+        if (allocated(bc%rain(1)%q)) deallocate(bc%rain(1)%q)
+        if (allocated(bc%rain(1)%t)) deallocate(bc%rain(1)%t)
         allocate( bc%rain(1)%q(1) )
         allocate( bc%rain(1)%t(1) )
 
@@ -2127,66 +1654,47 @@ write(*,*) "Calling my_bc_2_fortran"
      endif
 
       if ( allocated(my_bc%hyd) ) then
-
          if (allocated(bc%hyd)) deallocate(bc%hyd)
          allocate(bc%hyd(my_bc%nb_in))
          bc%nb_in = my_bc%nb_in
          
          do i = 1, my_bc%nb_in
-!             write(*,*) i, bc%hyd(i)%t(:), bc%hyd(i)%q(:)
-            ! deallocate(bc%hyd(i)%t)
-            ! deallocate(bc%hyd(i)%q)
+            if (allocated(bc%hyd(i)%t)) deallocate(bc%hyd(i)%t)
+            if (allocated(bc%hyd(i)%q)) deallocate(bc%hyd(i)%q)
             allocate(bc%hyd(i)%t(my_bc%hyd(i)%nb_dt))
             allocate(bc%hyd(i)%q(my_bc%hyd(i)%nb_dt))
             bc%hyd(i)%t(:) = my_bc%hyd(i)%t
             bc%hyd(i)%q(:) = my_bc%hyd(i)%q
-
-!             write(*,*) i+10, bc%hyd(i)%t(:), bc%hyd(i)%q(:)
          enddo
-
       endif
 
 END SUBROUTINE my_bc_2_fortran
-
-
 
 FUNCTION calculate_width(icell, mesh) RESULT(W)
 
     USE m_mesh, ONLY: msh
     IMPLICIT NONE
 
-    ! Arguments
     INTEGER, INTENT(IN) :: icell
     TYPE(msh), INTENT(IN) :: mesh
-
-    ! Result
     REAL(rp) :: W
 
-    ! Local variables
     INTEGER(ip) :: k, ie, count
     REAL(rp)    :: length
 
-    ! Default value
     W = 0._rp
 
-    ! Width is only defined for 1Dlike cells
     IF (mesh%cell(icell)%type /= 2) RETURN
 
     count  = 0
     length = 0._rp
 
-    ! Average the length of all 1D-1D edges
     DO k = 1, mesh%cell(icell)%nbed
-
-
         ie = mesh%cell(icell)%edge(k)
-      ! write(*,*) icell, mesh%cell(icell)%type, ie, k
-      ! write(*,*) mesh%edge(ie)%type
         IF (mesh%edge(ie)%type == 3 .or. mesh%edge(ie)%type == 5) THEN
             length = length + mesh%edge(ie)%length
             count  = count + 1
         END IF
-
     END DO
     
     IF (count > 0) THEN

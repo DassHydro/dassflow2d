@@ -869,6 +869,13 @@ SUBROUTINE read_stations
 
                nbdt_obs = count_lines( file_name ) - 1
 
+               if (allocated(station( iobs )%t)) then
+                  deallocate(station( iobs )%t)
+                  deallocate(station( iobs )%h)
+                  deallocate(station( iobs )%u)
+                  deallocate(station( iobs )%v)
+                  deallocate(station( iobs )%w)
+               endif
                allocate( station( iobs )%t( nbdt_obs ) )
                allocate( station( iobs )%h( nbdt_obs ) )
                allocate( station( iobs )%u( nbdt_obs ) )
