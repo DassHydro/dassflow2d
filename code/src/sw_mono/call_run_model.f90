@@ -294,7 +294,7 @@ CONTAINS
   end subroutine init_phys_desc
 
 
-  subroutine init_bc(mdl, nb_dt_in)
+  subroutine init_bc(mdl, nb_dt_in, nb_dt_out)
     !>> init_bc solver
     !>call f90 routine bc_initialise
 
@@ -302,13 +302,13 @@ CONTAINS
 
    ! input/ output variables
    type(Model), intent(inout) :: mdl
-   integer(ip), dimension(:), intent(in) :: nb_dt_in
+   integer(ip), dimension(:), intent(in) :: nb_dt_in, nb_dt_out
 
    !<======================================================================================================================!
    !<  Model Variables Initialization (Using m_user_data.f90 file provided in the /bin directory)
    !<======================================================================================================================!
 
-       call bc_initialise(mdl%my_bc, mdl%mesh, nb_dt_in)
+       call bc_initialise(mdl%my_bc, mdl%mesh, nb_dt_in, nb_dt_out)
 
   end subroutine init_bc
 
@@ -890,7 +890,7 @@ SUBROUTINE infiltration_initialise(my_infiltration, mesh)
  END SUBROUTINE phys_desc_finalise
 
 
-SUBROUTINE bc_initialise(my_bc, mesh, nb_dt_in)
+SUBROUTINE bc_initialise(my_bc, mesh, nb_dt_in, nb_dt_out)
     implicit none
     !  Global Variables
     type(bcs), intent(inout) :: my_bc
@@ -898,7 +898,7 @@ SUBROUTINE bc_initialise(my_bc, mesh, nb_dt_in)
     !  Local Variables
     integer(ip) :: mesh_total_cells
     integer(ip) :: i
-    integer(ip), dimension(:), intent(in) :: nb_dt_in
+    integer(ip), dimension(:), intent(in) :: nb_dt_in, nb_dt_out
 
     ! if (bc_rain .gt. 0) then
 
@@ -939,6 +939,31 @@ SUBROUTINE bc_initialise(my_bc, mesh, nb_dt_in)
                 allocate(my_bc%hyd(i)%q(my_bc%hyd(i)%nb_dt))
                 my_bc%hyd(i)%t = 0._rp
                 my_bc%hyd(i)%q = 0._rp
+            enddo
+      endif
+
+    if (allocated(bc%zspresc)) deallocate(bc%zspresc)
+    allocate(bc%zspresc(bc%nb_out))
+    
+    if (my_bc%nb_out .gt. 0) then
+
+            if (size(nb_dt_out) /= my_bc%nb_out) then
+                write(*,*) "ERROR: nb_dt_in size (", size(nb_dt_out), &
+                            ") does not match nb_in (", my_bc%nb_out, ")"
+                stop 1
+            end if
+
+            allocate(my_bc%zspresc(my_bc%nb_out))
+            do i = 1, my_bc%nb_out
+                my_bc%zspresc(i)%nb_dt = nb_dt_out(i)
+                if (my_bc%zspresc(i)%nb_dt .le. 0) then
+                    write(*,*) "ERROR: elevation chronicle ", i, " has invalid length nb_t(i) = ", my_bc%zspresc(i)%nb_dt
+                    stop 1
+                end if
+                allocate(my_bc%zspresc(i)%t(my_bc%zspresc(i)%nb_dt))
+                allocate(my_bc%zspresc(i)%z(my_bc%zspresc(i)%nb_dt))
+                my_bc%zspresc(i)%t = 0._rp
+                my_bc%zspresc(i)%z = 0._rp
             enddo
       endif
 

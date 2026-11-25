@@ -280,6 +280,7 @@ MODULE m_model
 	TYPE hpresc
 
 	integer(ip)  ::  group
+   integer(ip)  ::  nb_dt
 	real(rp), dimension(:), allocatable  ::  t,h
 
 	END TYPE
@@ -287,6 +288,7 @@ MODULE m_model
 	TYPE zspresc
 
 	integer(ip)  ::  group
+   integer(ip)  ::  nb_dt
 	real(rp), dimension(:), allocatable  ::  t,z
 
 	END TYPE

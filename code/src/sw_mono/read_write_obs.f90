@@ -147,9 +147,9 @@ SUBROUTINE calc_innovation( dof,mesh )
                 innovation ( iobs )%diff( searched_time )    = (h_mean - station( iobs )%h( searched_time ))
                 innovation ( iobs )%ind_t  =  innovation ( iobs )%ind_t + 1
 
-               !  if (h_mean == 0._rp) then
-               !    innovation ( iobs )%diff( searched_time ) = 0._rp ! DO NOT COMPUTE INNOVATION WHERE THERE IS NO WATER
-               !  endif
+                if (h_mean == 0._rp) then
+                  innovation ( iobs )%diff( searched_time ) = 0._rp ! DO NOT COMPUTE INNOVATION WHERE THERE IS NO WATER
+                endif
 ! write(*,*) proc, tc, innovation ( iobs )%diff( searched_time ), h_mean,station( iobs )%h( searched_time ) !NOADJ
             endif
 
@@ -656,7 +656,7 @@ SUBROUTINE write_stations( dof ,mesh )
                      u_mean = u_mean + dof%u( cell )
                      v_mean = v_mean + dof%v( cell )
 
-                     h_mean = h_mean + (dof%h( cell )+bathy_cell( cell ) )*mesh%cell( cell)%surf
+                     h_mean = h_mean + (dof%h( cell ) + bathy_cell( cell )) * mesh%cell( cell)%surf
                      s_total = s_total+mesh%cell( cell)%surf
                   end if
 
@@ -674,8 +674,8 @@ SUBROUTINE write_stations( dof ,mesh )
 
 
                   if (dof%h(cell)>0) then
-                     w_meanb  =  w_meanb+mesh%cell(cell)%surf
-                     N_average= N_average+1
+                     w_meanb  =  w_meanb + mesh%cell(cell)%surf
+                     N_average= N_average + 1
                   end if
 
                end do
