@@ -297,6 +297,7 @@ MODULE m_model
    TYPE ratcurve
 
       integer(ip)  ::  group
+      integer(ip)  ::  nb_val
       real(rp), dimension(:), allocatable  ::  h , q
       real(rp)  ::  z_rat_ref , zout , c1 , c2 , pow(2)
 

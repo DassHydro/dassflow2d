@@ -965,6 +965,20 @@ SUBROUTINE bc_initialise(my_bc, mesh, nb_dt_in, nb_dt_out)
                 my_bc%zspresc(i)%t = 0._rp
                 my_bc%zspresc(i)%z = 0._rp
             enddo
+
+              !TODO handle case where both bc ares used, currently allocating both and using only one
+            allocate(my_bc%rat(my_bc%nb_out))
+            do i = 1, my_bc%nb_out
+                my_bc%rat(i)%nb_val = nb_dt_out(i)
+                if (my_bc%rat(i)%nb_val .le. 0) then
+                    write(*,*) "ERROR: elevation chronicle ", i, " has invalid length nb_t(i) = ", my_bc%rat(i)%nb_val
+                    stop 1
+                end if
+                allocate(my_bc%rat(i)%h(my_bc%rat(i)%nb_val))
+                allocate(my_bc%rat(i)%q(my_bc%rat(i)%nb_val))
+                my_bc%rat(i)%h = 0._rp
+                my_bc%rat(i)%q = 0._rp
+            enddo
       endif
 
 END SUBROUTINE bc_initialise
