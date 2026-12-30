@@ -452,7 +452,7 @@ SUBROUTINE set_bc( dof , mesh )
 
                i  =  mesh%edge(ie)%cell(1)
 
-               if ( dof%h(i) .le. heps) dof%h(i) = 0.0001 !To review before merge
+               if ( dof%h(i) .le. heps) dof%h(i) = 0.0002 !To review before merge
                ! This fix necessary for initially dry boundary cells, like the setup of the Abidjan case
                ! Without this fix, water cannot be injected on a wet cell
                ! With this fix, water will always be injected in BC cells even if they are fully above current water level

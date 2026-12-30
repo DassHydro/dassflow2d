@@ -132,83 +132,73 @@ SUBROUTINE euler_time_step_first_b1( dof , mesh, poro_unit, it)
          ! write(*,*) ie, "mesh%edge(ie)%type == 2", " cell_type: ", iL, mesh%cell(iL)%type, iR
       endif
 
-
       hL(1) = dof%h( iL )
       hR(1) = dof%h( iR )
 
-! write(*,*) hL(1), hL(2), ( hL(1) > heps .or. hR(1) > heps ) 
-   if ( hL(1) > heps .or. hR(1) > heps ) then
+      uL(1) = dof%u( iL )
+      vL(1) = dof%v( iL )
+      uL(2) = mesh%edge(ie)%normal%x * uL(1) + mesh%edge(ie)%normal%y * vL(1)
+      vL(2) = mesh%edge(ie)%normal%x * vL(1) - mesh%edge(ie)%normal%y * uL(1)
 
-         !zL = bathy_cell( iL )! + global_bathy_shift(1) !global_bathy_shift is not maintained
-         !zR = bathy_cell( iR )! + global_bathy_shift(1)
+      IF ( mesh%edge(ie)%boundary ) THEN
+         zL = bathy_cell( iL )
+         zR = bathy_cell( iR )
 
-         uL(1) = dof%u( iL )
-         vL(1) = dof%v( iL )
+         IF ( mesh%edgeb(mesh%edge(ie)%lim)%typlim == 'wall' ) THEN
+            zR = bathy_cell( iL )
+         END IF
 
-         uL(2) = mesh%edge(ie)%normal%x * uL(1) + mesh%edge(ie)%normal%y * vL(1)
-         vL(2) = mesh%edge(ie)%normal%x * vL(1) - mesh%edge(ie)%normal%y * uL(1)
+         uR(1) = dof%u( iR )
+         vR(1) = dof%v( iR )
+         uR(2) = mesh%edge(ie)%normal%x * uR(1) + mesh%edge(ie)%normal%y * vR(1)
+         vR(2) = mesh%edge(ie)%normal%x * vR(1) - mesh%edge(ie)%normal%y * uR(1)
 
+         CALL calc_boundary_state( mesh , hL(1) , zL , uL(2) , vL(2) , &
+                                          hR(1) , zR , uR(2) , vR(2) )
 
-         if ( mesh%edge(ie)%boundary) then
-
-          zL = bathy_cell( iL )
-          zR = bathy_cell( iR )
-
-           if ( mesh%edgeb(mesh%edge(ie)%lim)%typlim == 'wall') then
-              zR = bathy_cell( iL )
-           endif
 
 #ifdef USE_PORO
-            phiL  =  SPorosity%Phi( iL )
-
-            if ( mesh%edgeb(mesh%edge(ie)%lim)%typlim == 'wall') then
-               phiR  =  0
-            else
-               phiR  =  phiL
-            endif
-            
-#endif
-
-          call calc_boundary_state( mesh , hL(1) , zL , uL(2) , vL(2) , &
-                                           hR(1) , zR , uR(2) , vR(2) )
-
+         phiL = SPorosity%Phi( iL )
+         IF ( mesh%edgeb(mesh%edge(ie)%lim)%typlim == 'wall' ) THEN
+            phiR = 0.0_rp
+         ELSE
+            ! Prevent dry-lock on open/inflow boundaries (use a named constant/param)
+            phiL = MAX( phiL , 0.1_rp )
+            phiR = phiL
             IF ( mesh%edgeb(mesh%edge(ie)%lim)%typlim == 'zspresc' ) THEN
-
-               IF ( hR(1) .gt. heps ) THEN
-                  phiR = calculate_wetted_area(iL, hR(1)) / ( SPorosity%width(iL) * hR(1) )
+               IF ( hR(1) > heps ) THEN
+                  phiR = calculate_wetted_area( iL , hR(1) ) / &
+                         ( MAX( SPorosity%width(iL) , 1.0E-1_rp ) * hR(1) )
                ELSE
                   phiR = 1.0_rp
-               ENDIF
-               ! write(*,*) phiL, phiR, hL, hR, iL, iR
-            ENDIF
+               END IF
+            END IF
+         END IF
 
-         else
+#endif
+      ELSE
+         zL = bathy_cell( iL )
+         zR = bathy_cell( iR )
 
-            zL = bathy_cell( iL )
-            zR = bathy_cell( iR )
-
-            uR(1) = dof%u( iR )
-            vR(1) = dof%v( iR )
-
-            uR(2) = mesh%edge(ie)%normal%x * uR(1) + mesh%edge(ie)%normal%y * vR(1)
-            vR(2) = mesh%edge(ie)%normal%x * vR(1) - mesh%edge(ie)%normal%y * uR(1)
+         uR(1) = dof%u( iR )
+         vR(1) = dof%v( iR )
+         uR(2) = mesh%edge(ie)%normal%x * uR(1) + mesh%edge(ie)%normal%y * vR(1)
+         vR(2) = mesh%edge(ie)%normal%x * vR(1) - mesh%edge(ie)%normal%y * uR(1)
 
 #ifdef USE_PORO
-            phiL  =  SPorosity%Phi( iL )
-            phiR  =  SPorosity%Phi( iR )
+         phiL = SPorosity%Phi( iL )
+         phiR = SPorosity%Phi( iR )
 #endif
-! if ( mesh%edge(ie)%type == 2 ) then
-!    write(*,*) ie, "mesh%edge(ie)%type == 2",  hL(1) , zL, hR(1) , zR, phiL, phiR
-! endif
-         end if
+      END IF
 
+      IF ( mesh%edge(ie)%boundary .OR. ( hL(1) > heps .OR. hR(1) > heps ) ) THEN
          !=============================================================================================================!
          ! New reconstructed well balanced water depth
          !=============================================================================================================!
-
          hL(2) = max( 0._rp , hL(1) + zL - max( zL , zR ) )
          hR(2) = max( 0._rp , hR(1) + zR - max( zL , zR ) )
-         
+
+
          !=============================================================================================================!
          ! Calling the balanced HLLC Solver dedicated to Shallow-Water Equations
          !=============================================================================================================!
@@ -244,6 +234,9 @@ SUBROUTINE euler_time_step_first_b1( dof , mesh, poro_unit, it)
          if ( mesh%edge(ie)%boundary ) then
             ! write(*,*) ie, mesh%edge(ie)%lim, mesh%edgeb(mesh%edge(ie)%lim)%group, mesh%edgeb(mesh%edge(ie)%lim)%typlim, nflux(1)
             call boundary_post( nflux(1) , iR , mesh )
+! IF ( (mesh%edgeb(mesh%edge(ie)%lim)%typlim /= 'wall') .and. (tc > 1000000)) THEN
+!         write(*,*) tc, mesh%edgeb(mesh%edge(ie)%lim)%typlim, hL, hR, phiL, phiR, nflux(1)
+! endif
          endif
 
          !=============================================================================================================!
@@ -613,10 +606,11 @@ END SUBROUTINE update_all_porosities
         REAL(rp) :: area
         REAL(rp) :: a, z, gamma, yN, Hbanks, W      !parabola parameters + half the width occupied by water
 
-        a      = abs(SPorosity%a(icell))
-        gamma  = abs(SPorosity%gamma(SPorosity%land(icell)))
-        z     = bathy_cell(icell)
-        Hbanks = abs(SPorosity%hbanks(SPorosity%land(icell)))
+
+        a      = MAX(SPorosity%a(icell), 1.0E-12_rp)
+        gamma  = MAX(SPorosity%gamma(SPorosity%land(icell)), 1.0_rp)
+        Hbanks = MAX(SPorosity%hbanks(SPorosity%land(icell)), 0.0_rp)
+        W  = MAX(SPorosity%width(icell), 1.0E-12_rp)
         
         IF (H_k <= 0.0_rp .OR. a < 0.0_rp) THEN
             area = 0.0_rp

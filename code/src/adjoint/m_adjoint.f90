@@ -421,8 +421,8 @@ CONTAINS
       !================================================================================================================!
 
       call write_control_back( dof0_back , mesh )
-write(*,*) proc, "control", control
-write(*,*) proc, "control_back", control_back
+! write(*,*) proc, "control", control
+! write(*,*) proc, "control_back", control_back
 ! write(*,*) proc, "bc_back%sum_mass_flux( : )", bc_back%sum_mass_flux( : )
 ! write(*,*) proc, "bc%sum_mass_flux( : )", bc%sum_mass_flux( : )
 
@@ -953,7 +953,7 @@ write(*,*) proc, "control_back", control_back
       !================================================================================================================!
       !  Filling input control vector ( control )
       !================================================================================================================!
-		write(*,*) "in write_control_diff( dof0 , mesh )"
+		! write(*,*) "in write_control_diff( dof0 , mesh )"
       ic = 1
 
       #ifdef USE_SW_MONO
@@ -1387,17 +1387,17 @@ xcenter_ubound = 40_rp
 hydrograph_lbound = 7.65_rp
 hydrograph_ubound = 9.35_rp
 
-Porosity_lbound = 0.1_rp
-Porosity_ubound = 1._rp
+! Porosity_lbound = 0.1_rp
+! Porosity_ubound = 1._rp
 
 Phi_gamma_lbound = 0.1_rp
 Phi_gamma_ubound = 10._rp
 
-Phi_hbanks_lbound = 0.5_rp
+Phi_hbanks_lbound = 0._rp
 Phi_hbanks_ubound = 20._rp
 
-manning_lbound = 0.001_rp
-manning_ubound = 0.05_rp
+manning_lbound = 0.02_rp
+manning_ubound = 0.20_rp
 
 
       if ( c_shape_s == 1 ) then
@@ -2145,7 +2145,7 @@ manning_ubound = 0.05_rp
          !=============================================================================================================!
          !
          !=============================================================================================================!
-		write(*,*) "in control_perturb_2_var( var , n , data_glob )"
+		! write(*,*) "in control_perturb_2_var( var , n , data_glob )"
 
          do k_loc = 0,np-1
 
