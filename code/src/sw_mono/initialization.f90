@@ -63,7 +63,7 @@
 !>  Initialization Subroutine specific to Shallow-Water Model
 !!
 !! \details
-SUBROUTINE Initial( dof0, mesh, my_friction, my_infiltration, my_porosity, my_param_model, my_phys_desc, my_bc)
+SUBROUTINE Initial( dof0, mesh, my_friction, my_infiltration, my_porosity, my_param_model, my_phys_desc, my_bc, my_output_times)
 
    USE m_common
    USE m_mesh
@@ -91,6 +91,7 @@ SUBROUTINE Initial( dof0, mesh, my_friction, my_infiltration, my_porosity, my_pa
    type( param_model ), intent(in   )  ::  my_param_model
    type( input_data ), intent(in   )  ::  my_phys_desc
    type( bcs ), intent(in   )  ::  my_bc
+   type( output_times_list ), intent(in   )  ::  my_output_times
 
    !===================================================================================================================!
    !  Local Variables
@@ -109,6 +110,25 @@ SUBROUTINE Initial( dof0, mesh, my_friction, my_infiltration, my_porosity, my_pa
 
    integer(ip), dimension(:), allocatable  ::  index_bathy_min
    real(rp), dimension(:), allocatable  ::  bathy_min , bathy_min_glob, temp
+
+
+! Setup list of model output export times
+output_times%ind_t = 1
+if (my_output_times%n_times /= 0) then
+   call output_times_2_fortran(my_output_times)
+else
+   output_times%n_times = int(ts/dtw)
+   allocate(output_times%times(output_times%n_times))
+   do i = 1,output_times%n_times
+      output_times%times(i)  =  dtw * i
+   enddo
+endif
+
+
+
+
+
+
 
 !     call my_bathy_2_fortran() !(my_param_model)
 
@@ -1462,6 +1482,21 @@ CONTAINS
       end if
 
    END SUBROUTINE write_station_pos_in_file
+
+SUBROUTINE output_times_2_fortran(my_output_times)
+
+   implicit none
+   type( output_times_list ), intent(in   )  ::  my_output_times
+
+   if (allocated(output_times%times)) deallocate(output_times%times)
+   allocate( output_times%times( my_output_times%n_times ))
+
+   do i = 1,my_output_times%n_times
+      output_times%times(i)  =  my_output_times%times( i )
+   end do
+
+END SUBROUTINE
+
 
 SUBROUTINE my_friction_2_fortran(my_friction)
 

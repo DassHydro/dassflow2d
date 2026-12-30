@@ -232,6 +232,18 @@ MODULE m_common
       real(rp), dimension(:), allocatable  ::  weights          !< Weight of the observations. -->  IF VAR_chg other treatment ?
 
    END TYPE
+
+   
+  TYPE output_times_list
+
+      integer(ip) ::  n_times 
+      integer(ip) ::  ind_t
+      real(rp), dimension(:), allocatable  ::  times
+      character(len=10), dimension(:), allocatable  ::  dates
+
+   END TYPE
+   
+  type( output_times_list ) ::  output_times
    
 CONTAINS
 

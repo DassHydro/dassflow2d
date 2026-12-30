@@ -74,17 +74,22 @@ SUBROUTINE write_results( dof , mesh )
 
    TYPE( unk ), intent(in)  ::  dof
    TYPE( msh ), intent(in)  ::  mesh
+   integer(ip) :: searched_time
 
    !===================================================================================================================!
    !  Testing if it is time to write a result file
    !===================================================================================================================!
 !#	write(*,*) 'tc', tc
-!#	write(*,*)  'dt', dt
-   if ( .not. test_dt_just_after( dtw ) .and. &
-              tc > zerom                .and. &
-              abs( tc - ts ) > zerom    .and. &
-              nt /= max_nt_for_direct ) return
+! !#	write(*,*)  'dt', dt
+!    if ( .not. test_dt_just_after( dtw ) .and. &
+!               tc > zerom                .and. &
+!               abs( tc - ts ) > zerom    .and. &
+!               nt /= max_nt_for_direct ) return
 
+   ! Write outputs only at given times
+   searched_time  =  output_times%ind_t
+   if ( tc < output_times%times( searched_time ) ) return
+   output_times%ind_t = output_times%ind_t + 1
    !===================================================================================================================!
    !  Output Screen
    !===================================================================================================================!

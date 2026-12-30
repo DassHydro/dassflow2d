@@ -114,6 +114,8 @@ MODULE call_model
 
  type(bcs) :: my_bc
 
+ type(output_times_list) :: my_output_times
+
  END TYPE
 
 
@@ -312,6 +314,30 @@ CONTAINS
 
   end subroutine init_bc
 
+  
+ !<======================================================================================================================!
+ !<  Initialization of friction solver
+ !<======================================================================================================================!
+ 
+  subroutine init_outputs(mdl)
+
+    !>call f90 routine friction_initialise
+
+   implicit none
+
+   ! input/ output variables
+   type(Model), intent(inout) :: mdl
+
+   !<======================================================================================================================!
+   !<  Model Variables Initialization (Using m_user_data.f90 file provided in the /bin directory)
+   !<======================================================================================================================!
+
+    call outputs_initialise(mdl%my_output_times) ! can be called in the python
+
+! 		call my_param_model_initialise(mdl%my_param_model, mdl%mesh) ! can be called in the python
+! 		call my_bc_initialise(mdl%my_bc, bc, mdl%mesh,mdl%dof0)
+
+  end subroutine init_outputs
 
   subroutine init_fortran(mdl)
   !>++++++++++++++++++++++++++++++++++++++++++++++++
@@ -337,7 +363,7 @@ CONTAINS
    type(Model), intent(inout) :: mdl
 
    call Initial(mdl%dof0, mdl%mesh, mdl%my_friction, mdl%my_infiltration, &
-   mdl%my_porosity,mdl%my_param_model, mdl%my_phys_desc, mdl%my_bc)
+   mdl%my_porosity,mdl%my_param_model, mdl%my_phys_desc, mdl%my_bc, mdl%my_output_times)
 
    !>======================================================================================================================!
    !>  Fill arrays usefull to save time computation for some schemes (MUSCL, Diamond Scheme, etc ... )
@@ -993,6 +1019,31 @@ END SUBROUTINE bc_initialise
    if (allocated(my_bc%rain_land)) deallocate(my_bc%rain_land)
 
  END SUBROUTINE bc_finalise
+
+
+  SUBROUTINE outputs_initialise(my_output_times)
+   implicit none
+   !  Global Variables
+   type(output_times_list), intent(inout) :: my_output_times
+write(*,*) "my_output_times%n_times",my_output_times%n_times
+    allocate ( my_output_times%times  ( my_output_times%n_times ) )
+    allocate ( my_output_times%dates  ( my_output_times%n_times ) )
+    my_output_times%ind_t = 1
+
+ END SUBROUTINE outputs_initialise
+
+
+  SUBROUTINE outputs_finalise(my_output_times)
+   implicit none
+   !  Global Variables
+   type(output_times_list), intent(inout) :: my_output_times
+
+    if (allocated(my_output_times%times)) deallocate ( my_output_times%times   )
+    if (allocated(my_output_times%dates)) deallocate ( my_output_times%dates   )
+
+ END SUBROUTINE outputs_finalise
+
+
 #ifdef USE_ADJ
   subroutine func(mdl,ctrl_in, cost_func, grad_func)
   !>++++++++++++++++++++++++++++++++++++++++++++++++

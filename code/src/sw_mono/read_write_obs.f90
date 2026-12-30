@@ -103,7 +103,7 @@ SUBROUTINE calc_innovation( dof,mesh )
                 do pt = 1,size( station( iobs )%pt )
 
                     cell = station( iobs )%pt( pt )%cell
-
+! write(*,*) iobs, pt, cell, dof%h( cell )
                     if ( cell < 0 ) cycle
 
                     !*****************************
@@ -150,15 +150,8 @@ SUBROUTINE calc_innovation( dof,mesh )
                 if (h_mean == 0._rp) then
                   innovation ( iobs )%diff( searched_time ) = 0._rp ! DO NOT COMPUTE INNOVATION WHERE THERE IS NO WATER
                 endif
-! write(*,*) proc, tc, innovation ( iobs )%diff( searched_time ), h_mean,station( iobs )%h( searched_time ) !NOADJ
+!  write(*,*) iobs, proc, searched_time, tc/86400, innovation ( iobs )%diff( searched_time ), h_mean,station( iobs )%h( searched_time ) !NOADJ
             endif
-
-
-
-
-
-
-
 
         enddo
 
